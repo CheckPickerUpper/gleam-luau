@@ -1,0 +1,10 @@
+target/
+build/
+.scratch/
+.env
+.env.*
+AGENTS.md
+CLAUDE.md
+_docs/
+.claude/
+.codex/

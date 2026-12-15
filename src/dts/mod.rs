@@ -1,0 +1,640 @@
+mod emit_types;
+
+use std::collections::BTreeSet;
+
+use ecow::EcoString;
+use emit_types::{
+    GenericScope, PendingInline, TsParameter, TypeEmitter, TypePosition, claim_unique_name,
+    collect_generics, format_generic_list, format_ts_parameter, is_roblox_yield_type,
+    parameter_optionality, scope_from_optional_ids, scope_from_type_parameters,
+    trailing_yield_start,
+};
+use gleam_core::{
+    ast::{ArgNames, TypedCustomType, TypedFunction, TypedModuleConstant, TypedTypeAlias},
+    build::Module,
+    type_::{ModuleInterface, Opaque, Type},
+};
+
+const TS_RESERVED_KEYWORDS: &[&str] = &[
+    "arguments",
+    "await",
+    "break",
+    "case",
+    "catch",
+    "class",
+    "const",
+    "continue",
+    "debugger",
+    "default",
+    "delete",
+    "do",
+    "else",
+    "enum",
+    "eval",
+    "export",
+    "extends",
+    "false",
+    "finally",
+    "for",
+    "function",
+    "if",
+    "implements",
+    "import",
+    "in",
+    "instanceof",
+    "interface",
+    "let",
+    "new",
+    "null",
+    "package",
+    "private",
+    "protected",
+    "public",
+    "return",
+    "static",
+    "super",
+    "switch",
+    "this",
+    "throw",
+    "true",
+    "try",
+    "typeof",
+    "var",
+    "void",
+    "while",
+    "with",
+    "yield",
+];
+
+#[derive(Clone, Copy)]
+enum ParameterKind {
+    Regular,
+    Yield,
+}
+
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum DeclarationVisibility {
+    Exported,
+    Local,
+}
+
+struct VariantFieldSpec<'a> {
+    label: Option<&'a str>,
+    type_: &'a Type,
+}
+
+struct VariantSpec<'a> {
+    name: &'a str,
+    fields: Vec<VariantFieldSpec<'a>>,
+}
+
+struct DiscriminatedUnionSpec<'a> {
+    visibility: DeclarationVisibility,
+    ts_name: &'a str,
+    doc_title: &'a str,
+    scope: &'a GenericScope,
+    variants: &'a [VariantSpec<'a>],
+}
+
+struct OpaqueInterfaceSpec<'a> {
+    visibility: DeclarationVisibility,
+    ts_name: &'a str,
+    module_name: &'a str,
+    gleam_name: &'a str,
+    parameter_names: &'a [String],
+}
+
+struct EmittedDeclarations<'a> {
+    inlined_types: &'a [String],
+    custom_types: &'a [String],
+    type_aliases: &'a [String],
+    constants: &'a [String],
+    functions: &'a [String],
+}
+
+/// Context required to emit TypeScript `.d.ts` declarations for one checked Gleam module.
+pub(crate) struct ModuleDtsContext<'a> {
+    /// The checked Gleam module whose public declarations are emitted.
+    pub(crate) module: &'a Module,
+    /// All module interfaces available in the checked project for expanding external types.
+    pub(crate) module_interfaces: &'a imbl::HashMap<EcoString, ModuleInterface>,
+    /// Gleam module names that will have a sibling `.d.ts` declaration file emitted.
+    pub(crate) emitted_dts_modules: &'a BTreeSet<String>,
+}
+
+/// Emits a `roblox-ts`-compatible `.d.ts` declaration file for one checked Gleam module.
+#[must_use]
+pub(crate) fn emit_module_dts(context: &ModuleDtsContext<'_>) -> String {
+    let module = context.module;
+    let emitted_own_types = collect_emitted_own_types(module);
+    let mut emitter = TypeEmitter::new(context, emitted_own_types);
+
+    let custom_type_decls = module
+        .ast
+        .definitions
+        .custom_types
+        .iter()
+        .filter(|custom_type| custom_type.publicity.is_public())
+        .map(|custom_type| emit_custom_type(&mut emitter, module.name.as_str(), custom_type))
+        .collect::<Vec<_>>();
+
+    let type_alias_decls = module
+        .ast
+        .definitions
+        .type_aliases
+        .iter()
+        .filter(|type_alias| type_alias.publicity.is_public())
+        .map(|type_alias| emit_type_alias(&mut emitter, module, type_alias))
+        .collect::<Vec<_>>();
+
+    let constant_decls = module
+        .ast
+        .definitions
+        .constants
+        .iter()
+        .filter(|constant| constant.publicity.is_public())
+        .map(|constant| emit_constant(&mut emitter, constant))
+        .collect::<Vec<_>>();
+
+    let function_decls = module
+        .ast
+        .definitions
+        .functions
+        .iter()
+        .filter(|function| function.publicity.is_public())
+        .filter_map(|function| emit_function(&mut emitter, function))
+        .collect::<Vec<_>>();
+
+    let mut inlined_type_decls = Vec::new();
+    while let Some(pending) = emitter.pop_pending_inline() {
+        inlined_type_decls.push(emit_inlined_type(
+            &mut emitter,
+            context.module_interfaces,
+            &pending,
+        ));
+    }
+
+    assemble_dts_sections(
+        module.name.as_str(),
+        &emitter,
+        &EmittedDeclarations {
+            inlined_types: &inlined_type_decls,
+            custom_types: &custom_type_decls,
+            type_aliases: &type_alias_decls,
+            constants: &constant_decls,
+            functions: &function_decls,
+        },
+    )
+}
+
+fn assemble_dts_sections(
+    module_name: &str,
+    emitter: &TypeEmitter<'_>,
+    declarations: &EmittedDeclarations<'_>,
+) -> String {
+    let mut sections = vec![format!(
+        "// Generated by gleam-luau from Gleam module `{module_name}`."
+    )];
+
+    let import_lines = render_imports(module_name, emitter.imports());
+    if !import_lines.is_empty() {
+        sections.push(import_lines.join("\n"));
+    }
+
+    let helper_lines = emitter.render_helpers();
+    if !helper_lines.is_empty() {
+        sections.push(helper_lines.join("\n"));
+    }
+
+    if !declarations.inlined_types.is_empty() {
+        sections.push(declarations.inlined_types.join("\n\n"));
+    }
+    if !declarations.custom_types.is_empty() {
+        sections.push(declarations.custom_types.join("\n\n"));
+    }
+    if !declarations.type_aliases.is_empty() {
+        sections.push(declarations.type_aliases.join("\n"));
+    }
+    if !declarations.constants.is_empty() {
+        sections.push(declarations.constants.join("\n"));
+    }
+    if !declarations.functions.is_empty() {
+        sections.push(declarations.functions.join("\n"));
+    }
+
+    let has_exports = !declarations.custom_types.is_empty()
+        || !declarations.type_aliases.is_empty()
+        || !declarations.constants.is_empty()
+        || !declarations.functions.is_empty();
+    if !has_exports && import_lines.is_empty() && helper_lines.is_empty() {
+        sections.push("export {};".to_owned());
+    }
+
+    let mut output = sections.join("\n\n");
+    output.push('\n');
+    output
+}
+
+struct ModuleImportLink<'a> {
+    from_module: &'a str,
+    to_module: &'a str,
+}
+
+fn render_imports(
+    current_module: &str,
+    imports: &std::collections::BTreeMap<String, std::collections::BTreeMap<String, String>>,
+) -> Vec<String> {
+    imports
+        .iter()
+        .map(|(target_module, imported_types)| {
+            let specifiers = imported_types
+                .iter()
+                .map(|(original, alias)| format!("{original} as {alias}"))
+                .collect::<Vec<_>>()
+                .join(", ");
+            let path = relative_ts_import_path(&ModuleImportLink {
+                from_module: current_module,
+                to_module: target_module,
+            });
+            format!("import type {{ {specifiers} }} from \"{path}\";")
+        })
+        .collect()
+}
+
+fn relative_ts_import_path(link: &ModuleImportLink<'_>) -> String {
+    let from_dir: Vec<&str> = link
+        .from_module
+        .rsplit_once('/')
+        .map_or_else(Vec::new, |(directory, _)| directory.split('/').collect());
+    let (to_dir, to_file): (Vec<&str>, &str) = link.to_module.rsplit_once('/').map_or_else(
+        || (Vec::new(), link.to_module),
+        |(directory, file)| (directory.split('/').collect(), file),
+    );
+    let common_len = from_dir
+        .iter()
+        .zip(&to_dir)
+        .take_while(|(left, right)| left == right)
+        .count();
+    let up_count = from_dir.len() - common_len;
+    let mut path = String::new();
+    if up_count == 0 {
+        path.push_str("./");
+    } else {
+        for _ in 0..up_count {
+            path.push_str("../");
+        }
+    }
+    for segment in to_dir.iter().skip(common_len) {
+        path.push_str(segment);
+        path.push('/');
+    }
+    path.push_str(to_file);
+    path
+}
+
+fn collect_emitted_own_types(module: &Module) -> BTreeSet<&str> {
+    let custom_types = module
+        .ast
+        .definitions
+        .custom_types
+        .iter()
+        .filter(|custom_type| custom_type.publicity.is_public())
+        .map(|custom_type| custom_type.name.as_str());
+    let type_aliases = module
+        .ast
+        .definitions
+        .type_aliases
+        .iter()
+        .filter(|type_alias| type_alias.publicity.is_public())
+        .map(|type_alias| type_alias.alias.as_str());
+    custom_types.chain(type_aliases).collect()
+}
+
+fn emit_custom_type(
+    emitter: &mut TypeEmitter<'_>,
+    module_name: &str,
+    custom_type: &TypedCustomType,
+) -> String {
+    let scope =
+        scope_from_type_parameters(&custom_type.typed_parameters, emitter.emitted_own_types());
+    if custom_type.opaque || custom_type.constructors.is_empty() {
+        return render_opaque_interface(&OpaqueInterfaceSpec {
+            visibility: DeclarationVisibility::Exported,
+            ts_name: custom_type.name.as_str(),
+            module_name,
+            gleam_name: custom_type.name.as_str(),
+            parameter_names: scope.parameter_names(),
+        });
+    }
+    let variants = custom_type
+        .constructors
+        .iter()
+        .map(|constructor| VariantSpec {
+            name: constructor.name.as_str(),
+            fields: constructor
+                .arguments
+                .iter()
+                .map(|argument| VariantFieldSpec {
+                    label: argument.label.as_ref().map(|(_, label)| label.as_str()),
+                    type_: argument.type_.as_ref(),
+                })
+                .collect(),
+        })
+        .collect::<Vec<_>>();
+    render_discriminated_union(
+        emitter,
+        &DiscriminatedUnionSpec {
+            visibility: DeclarationVisibility::Exported,
+            ts_name: custom_type.name.as_str(),
+            doc_title: custom_type.name.as_str(),
+            scope: &scope,
+            variants: &variants,
+        },
+    )
+}
+
+fn emit_inlined_type(
+    emitter: &mut TypeEmitter<'_>,
+    module_interfaces: &imbl::HashMap<EcoString, ModuleInterface>,
+    pending: &PendingInline,
+) -> String {
+    let interface = module_interfaces.get(pending.module.as_str());
+    let constructors = interface.and_then(|module_interface| {
+        module_interface
+            .types_value_constructors
+            .get(pending.name.as_str())
+    });
+    let opaque_arity = match constructors {
+        Some(constructors) => match constructors.opaque {
+            Opaque::NotOpaque if !constructors.variants.is_empty() => {
+                let scope = scope_from_optional_ids(
+                    constructors.type_parameters_ids.iter().copied().map(Some),
+                    emitter.emitted_own_types(),
+                );
+                let variants = constructors
+                    .variants
+                    .iter()
+                    .map(|variant| VariantSpec {
+                        name: variant.name.as_str(),
+                        fields: variant
+                            .parameters
+                            .iter()
+                            .map(|field| VariantFieldSpec {
+                                label: field.label.as_deref(),
+                                type_: field.type_.as_ref(),
+                            })
+                            .collect(),
+                    })
+                    .collect::<Vec<_>>();
+                let doc_title = format!("{}.{}", pending.module, pending.name);
+                return render_discriminated_union(
+                    emitter,
+                    &DiscriminatedUnionSpec {
+                        visibility: DeclarationVisibility::Local,
+                        ts_name: &pending.alias,
+                        doc_title: &doc_title,
+                        scope: &scope,
+                        variants: &variants,
+                    },
+                );
+            }
+            Opaque::Opaque | Opaque::NotOpaque => constructors.type_parameters_ids.len(),
+        },
+        None => interface
+            .and_then(|module_interface| module_interface.types.get(pending.name.as_str()))
+            .map_or(pending.observed_arity, |ctor| ctor.parameters.len()),
+    };
+    let param_names = indexed_type_params(opaque_arity, emitter.emitted_own_types());
+    render_opaque_interface(&OpaqueInterfaceSpec {
+        visibility: DeclarationVisibility::Local,
+        ts_name: &pending.alias,
+        module_name: &pending.module,
+        gleam_name: &pending.name,
+        parameter_names: &param_names,
+    })
+}
+
+fn render_discriminated_union(
+    emitter: &mut TypeEmitter<'_>,
+    spec: &DiscriminatedUnionSpec<'_>,
+) -> String {
+    let rendered_variants = spec
+        .variants
+        .iter()
+        .enumerate()
+        .map(|(variant_index, variant)| {
+            let comment = format_variant_comment(variant);
+            let fields = std::iter::once(format!("readonly gleam_tag: {variant_index}"))
+                .chain(
+                    variant
+                        .fields
+                        .iter()
+                        .enumerate()
+                        .map(|(field_index, field)| {
+                            let rendered =
+                                emitter.render_type(field.type_, TypePosition::Value, spec.scope);
+                            format!("readonly [{}]: {rendered}", field_index + 1)
+                        }),
+                )
+                .collect::<Vec<_>>()
+                .join("; ");
+            format!("    /** `{comment}` */\n    | {{ {fields} }}")
+        })
+        .collect::<Vec<_>>()
+        .join("\n");
+    let mut output = String::new();
+    output.push_str("/** Gleam custom type `");
+    output.push_str(spec.doc_title);
+    output.push_str("`. */\n");
+    match spec.visibility {
+        DeclarationVisibility::Exported => output.push_str("export type "),
+        DeclarationVisibility::Local => output.push_str("type "),
+    }
+    output.push_str(spec.ts_name);
+    output.push_str(&spec.scope.format_header());
+    output.push_str(" =\n");
+    output.push_str(&rendered_variants);
+    output.push(';');
+    output
+}
+
+fn render_opaque_interface(spec: &OpaqueInterfaceSpec<'_>) -> String {
+    let mut output = String::new();
+    match spec.visibility {
+        DeclarationVisibility::Exported => output.push_str("export interface "),
+        DeclarationVisibility::Local => output.push_str("interface "),
+    }
+    output.push_str(spec.ts_name);
+    output.push_str(&format_generic_list(spec.parameter_names));
+    output.push_str(" { readonly _gleam_opaque?: \"");
+    output.push_str(spec.module_name);
+    output.push('.');
+    output.push_str(spec.gleam_name);
+    output.push_str("\";");
+    if !spec.parameter_names.is_empty() {
+        output.push_str(" readonly _gleam_params?: readonly [");
+        output.push_str(&spec.parameter_names.join(", "));
+        output.push_str("];");
+    }
+    output.push_str(" }");
+    output
+}
+
+fn emit_type_alias(
+    emitter: &mut TypeEmitter<'_>,
+    module: &Module,
+    type_alias: &TypedTypeAlias,
+) -> String {
+    let (scope, target_type) = match module.ast.type_info.type_aliases.get(&type_alias.alias) {
+        Some(alias_ctor) => (
+            scope_from_type_parameters(&alias_ctor.parameters, emitter.emitted_own_types()),
+            alias_ctor.type_.as_ref(),
+        ),
+        None => (
+            collect_generics(
+                std::iter::once(type_alias.type_.as_ref()),
+                emitter.emitted_own_types(),
+            ),
+            type_alias.type_.as_ref(),
+        ),
+    };
+    let rendered = emitter.render_type(target_type, TypePosition::Value, &scope);
+    format!(
+        "export type {}{} = {rendered};",
+        type_alias.alias,
+        scope.format_header()
+    )
+}
+
+fn emit_constant(emitter: &mut TypeEmitter<'_>, constant: &TypedModuleConstant) -> String {
+    let scope = GenericScope::empty();
+    let rendered_type = emitter.render_type(&constant.type_, TypePosition::Value, &scope);
+    let name = constant.name.as_str();
+    if is_ts_reserved_keyword(name) {
+        return format!(
+            "declare const _gleam_{name}: {rendered_type};\nexport {{ _gleam_{name} as {name} }};"
+        );
+    }
+    format!("export const {name}: {rendered_type};")
+}
+
+fn emit_function(emitter: &mut TypeEmitter<'_>, function: &TypedFunction) -> Option<String> {
+    let Some((_, name)) = &function.name else {
+        return None;
+    };
+    let scope = collect_generics(
+        function
+            .arguments
+            .iter()
+            .map(|argument| argument.type_.as_ref())
+            .chain(std::iter::once(function.return_type.as_ref())),
+        emitter.emitted_own_types(),
+    );
+    let argument_types = function
+        .arguments
+        .iter()
+        .map(|argument| argument.type_.as_ref())
+        .collect::<Vec<_>>();
+    let optional_yield_start = trailing_yield_start(&argument_types);
+
+    let mut used_param_names = BTreeSet::new();
+    let rendered_params = function
+        .arguments
+        .iter()
+        .enumerate()
+        .map(|(index, argument)| {
+            let kind = parameter_kind(&argument.type_);
+            let param_name =
+                allocate_parameter_name(&mut used_param_names, &argument.names, index, kind);
+            let param_type = emitter.render_type(&argument.type_, TypePosition::Value, &scope);
+            let optionality = parameter_optionality(index, optional_yield_start);
+            format_ts_parameter(&TsParameter {
+                name: &param_name,
+                rendered_type: &param_type,
+                optionality,
+            })
+        })
+        .collect::<Vec<_>>();
+
+    let rendered_return = emitter.render_type(&function.return_type, TypePosition::Return, &scope);
+    let generics = scope.format_header();
+    let params = rendered_params.join(", ");
+    let name = name.as_str();
+    if is_ts_reserved_keyword(name) {
+        return Some(format!(
+            "declare function _gleam_{name}{generics}({params}): {rendered_return};\nexport {{ _gleam_{name} as {name} }};"
+        ));
+    }
+    Some(format!(
+        "export function {name}{generics}({params}): {rendered_return};"
+    ))
+}
+
+fn parameter_kind(type_: &Type) -> ParameterKind {
+    if is_roblox_yield_type(type_) {
+        ParameterKind::Yield
+    } else {
+        ParameterKind::Regular
+    }
+}
+
+fn indexed_type_params(count: usize, reserved: &BTreeSet<&str>) -> Vec<String> {
+    scope_from_optional_ids(std::iter::repeat_n(None, count), reserved).into_parameter_names()
+}
+
+fn format_variant_comment(variant: &VariantSpec<'_>) -> String {
+    if variant.fields.is_empty() {
+        return variant.name.to_owned();
+    }
+    let labels = variant
+        .fields
+        .iter()
+        .enumerate()
+        .map(|(index, field)| match field.label {
+            Some(label) => label.to_owned(),
+            None => format!("arg{index}"),
+        })
+        .collect::<Vec<_>>()
+        .join(", ");
+    format!("{}({labels})", variant.name)
+}
+
+fn is_ts_reserved_keyword(name: &str) -> bool {
+    TS_RESERVED_KEYWORDS.binary_search(&name).is_ok()
+}
+
+fn sanitize_parameter_identifier(raw: &str) -> String {
+    if is_ts_reserved_keyword(raw) {
+        return format!("{raw}_");
+    }
+    raw.to_owned()
+}
+
+fn base_parameter_name(names: &ArgNames, index: usize, kind: ParameterKind) -> String {
+    match names {
+        ArgNames::Named { name, .. } | ArgNames::NamedLabelled { name, .. } => {
+            sanitize_parameter_identifier(name)
+        }
+        ArgNames::LabelledDiscard { label, .. } => sanitize_parameter_identifier(label),
+        ArgNames::Discard { name, .. } => {
+            if name == "_" {
+                match kind {
+                    ParameterKind::Yield => "yield_".to_owned(),
+                    ParameterKind::Regular => format!("arg{index}"),
+                }
+            } else {
+                sanitize_parameter_identifier(name)
+            }
+        }
+    }
+}
+
+fn allocate_parameter_name(
+    used_names: &mut BTreeSet<String>,
+    names: &ArgNames,
+    index: usize,
+    kind: ParameterKind,
+) -> String {
+    let base = base_parameter_name(names, index, kind);
+    claim_unique_name(used_names, base)
+}

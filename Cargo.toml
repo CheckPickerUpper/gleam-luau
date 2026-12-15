@@ -1,0 +1,63 @@
+[package]
+name = "gleam-luau"
+version = "0.1.0"
+edition = "2024"
+description = "Gleam-to-Luau compilation for Roblox"
+license = "MIT"
+readme = "README.md"
+repository = "https://github.com/CheckPickerUpper/gleam-luau"
+keywords = ["gleam", "luau", "roblox", "compiler"]
+categories = ["compilers", "development-tools", "game-development"]
+publish = false
+
+[[bin]]
+name = "gleam-luau"
+path = "src/main.rs"
+
+[dependencies]
+camino = "1.2.6"
+clap = { version = "4.6.8", features = ["derive"] }
+ecow = "0.3.1"
+gleam-core = { git = "https://github.com/gleam-lang/gleam.git", tag = "v1.19.2" }
+imbl = "7.0.2"
+mlua = { version = "0.12.2", features = ["luau"] }
+notify = "9.0.0"
+serde = { version = "1.0.229", features = ["derive"] }
+serde_json = "1.0.154"
+src-span = { git = "https://github.com/gleam-lang/gleam.git", tag = "v1.19.2" }
+tempfile = "3.27.0"
+thiserror = "2.0.21"
+toml = "1.2.1"
+walkdir = "2.5.0"
+
+[workspace]
+resolver = "3"
+
+[workspace.lints.rust]
+warnings = "deny"
+unsafe_code = "forbid"
+missing_docs = "deny"
+unreachable_pub = "deny"
+
+[workspace.lints.clippy]
+all = { level = "deny", priority = -1 }
+pedantic = { level = "deny", priority = -1 }
+allow_attributes = "deny"
+allow_attributes_without_reason = "deny"
+unwrap_used = "deny"
+expect_used = "deny"
+panic = "deny"
+todo = "deny"
+unimplemented = "deny"
+dbg_macro = "deny"
+as_conversions = "deny"
+indexing_slicing = "deny"
+wildcard_enum_match_arm = "deny"
+let_underscore_must_use = "deny"
+map_err_ignore = "deny"
+mem_forget = "deny"
+str_to_string = "deny"
+large_stack_frames = "deny"
+
+[lints]
+workspace = true

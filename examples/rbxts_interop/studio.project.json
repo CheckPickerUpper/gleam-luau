@@ -1,0 +1,12 @@
+{
+  "name": "ServerStorage",
+  "tree": {
+    "$className": "ServerStorage",
+    "GleamRbxtsInterop": {
+      "$path": "ts/out"
+    },
+    "rbxts_include": {
+      "$path": "ts/include"
+    }
+  }
+}

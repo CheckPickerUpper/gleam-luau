@@ -1,0 +1,18 @@
+{
+  "name": "GleamCheckpoint",
+  "tree": {
+    "$className": "DataModel",
+    "ServerStorage": {
+      "$className": "ServerStorage",
+      "GleamCheckpoint": {
+        "$path": "build/luau"
+      }
+    },
+    "ServerScriptService": {
+      "$className": "ServerScriptService",
+      "Checkpoint": {
+        "$path": "checkpoint.server.luau"
+      }
+    }
+  }
+}

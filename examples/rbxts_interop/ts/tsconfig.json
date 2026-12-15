@@ -1,0 +1,25 @@
+{
+  "compilerOptions": {
+    "strict": true,
+    "noImplicitAny": true,
+    "noEmit": false,
+    "rootDir": "src",
+    "outDir": "out",
+    "typeRoots": ["node_modules/@rbxts"],
+    "types": ["types"],
+    "module": "commonjs",
+    "moduleResolution": "Node",
+    "moduleDetection": "force",
+    "target": "ESNext",
+    "jsx": "react",
+    "jsxFactory": "Roact.createElement",
+    "jsxFragmentFactory": "Roact.createFragment",
+    "downlevelIteration": true,
+    "allowSyntheticDefaultImports": true,
+    "forceConsistentCasingInFileNames": true,
+    "experimentalDecorators": true,
+    "baseUrl": "src",
+    "noLib": true,
+    "resolveJsonModule": true
+  }
+}

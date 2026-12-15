@@ -1,0 +1,7 @@
+name = "roblox_foundations_proof"
+version = "0.1.0"
+target = "javascript"
+
+[dependencies]
+gleam_roblox = { path = "../../packages/gleam_roblox" }
+gleam_stdlib = "== 1.1.0"

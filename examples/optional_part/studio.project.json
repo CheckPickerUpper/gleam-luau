@@ -1,0 +1,9 @@
+{
+  "name": "ServerStorage",
+  "tree": {
+    "$className": "ServerStorage",
+    "GleamOptionalPart": {
+      "$path": "build/luau"
+    }
+  }
+}

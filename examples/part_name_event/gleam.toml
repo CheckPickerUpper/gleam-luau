@@ -1,0 +1,6 @@
+name = "part_name_event"
+version = "0.1.0"
+target = "javascript"
+
+[dependencies]
+gleam_roblox = { path = "../../packages/gleam_roblox" }

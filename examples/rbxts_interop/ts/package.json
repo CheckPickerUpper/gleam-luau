@@ -1,0 +1,9 @@
+{
+  "name": "rbxts-interop-proof",
+  "version": "0.1.0",
+  "private": true,
+  "devDependencies": {
+    "@rbxts/types": "^1.0.942",
+    "roblox-ts": "^3.0.0"
+  }
+}
