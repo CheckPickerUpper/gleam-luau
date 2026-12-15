@@ -1,0 +1,33 @@
+name: Bug report
+description: Report a compiler bug, wrong Luau output, or broken Roblox binding
+labels: ["bug"]
+body:
+  - type: textarea
+    id: summary
+    attributes:
+      label: What happened
+      description: Describe the compile failure, wrong Luau output, or runtime error.
+    validations:
+      required: true
+  - type: textarea
+    id: repro
+    attributes:
+      label: Minimal Gleam reproduction
+      description: Smallest Gleam snippet that triggers the bug.
+      render: gleam
+    validations:
+      required: true
+  - type: textarea
+    id: output
+    attributes:
+      label: Actual vs expected Luau or error output
+      render: lua
+    validations:
+      required: true
+  - type: input
+    id: environment
+    attributes:
+      label: Environment
+      placeholder: "gleam-luau commit/version, Gleam version, Roblox Studio or Lune version"
+    validations:
+      required: true
