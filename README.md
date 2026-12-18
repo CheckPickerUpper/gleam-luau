@@ -145,7 +145,7 @@ pub fn item_name(slot: String) -> String
 
 Luau suits Roblox because it is small: there are few rules to learn, and you can make something work quickly. Gleam is small in the same way. It has one way to make a decision, one way to describe your data, no classes and no nil, and when you make a mistake its error message says in plain words what is missing and where, as the Dragon example above shows.
 
-A lot of people making Roblox games are young and learning to program as they go. Gleam keeps the simplicity they get from Luau, and its compiler teaches them habits that experienced programmers follow on purpose: deal with every possibility, check that something exists before using it, and decide what happens when something goes wrong. They learn those habits by building their game, one error message at a time.
+A lot of people making Roblox games are young and learning to program as they go. Gleam keeps the simplicity they get from Luau, and its compiler teaches them habits that experienced programmers follow on purpose: deal with every possibility, check that something exists before using it, and decide what happens when something goes wrong.
 
 ## Guides
 
