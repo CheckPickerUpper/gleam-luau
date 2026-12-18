@@ -143,9 +143,9 @@ pub fn item_name(slot: String) -> String
 
 ## Why gleam-luau
 
-A game bug that the compiler can find should never reach a player. Roblox code usually fails in the same few ways: a new case nobody handled, a value that turned out to be nil, an error nobody caught. Luau's type checker lets these through, and roblox-ts narrows them but still leaves `as any`, `!` and exceptions as ways around its checks.
+Luau in its default mode runs code that indexes a value which may be nil, and a value typed `any` skips checking in every mode. roblox-ts checks more, but `as any`, the `!` operator and `throw` still let unchecked code through, and the mistake surfaces while the game is running.
 
-Gleam has no null, no exceptions and no way to switch its type checker off, so each of those mistakes stops the build. Its values are plain tables and functions, which map directly onto Luau, so the safety costs nothing when the game runs.
+Gleam's compiler refuses that code. A value that can be missing has the type `Option` and has to be checked before use, a call that can fail returns a `Result`, every `case` has to list every variant, and the language has no `any` type. gleam-luau turns Gleam into the same tables and functions you would write in Luau, so the checks add no work at run time.
 
 ## Guides
 
