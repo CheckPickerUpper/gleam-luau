@@ -48,9 +48,9 @@ own parameter bindings so callbacks keep the values they capture.
 ## Matching custom types
 
 A custom type value is a Luau table. Its `Variant` key holds the variant's
-name as a string, such as `"Cooldown"`, and each labelled field sits under
-its label. An unlabelled field has no name in Gleam, so it sits at its
-one-based position among the variant's fields, as `Some(x)` keeps `x` at
+name as a string, such as `"Cooldown"`, and each labelled field is stored under
+its label. An unlabelled field has no name in Gleam, so it is stored at its
+one-based position among the variant's fields, as `Some(x)` stores `x` at
 `[1]`. `Cooldown(seconds: 2.5, label: "recovering")` becomes
 `{ Variant = "Cooldown", seconds = 2.5, label = "recovering" }`. Every Gleam
 label starts with a lowercase letter, so no label can be `Variant`, and a
@@ -153,10 +153,11 @@ For a loader that takes ModuleScript instances, pass
 `compile_modules_with_require_style` or `compile_project_with_require_style`.
 Gleam imports use the same common output root. For native bindings, `./`
 starts at `script.Parent`, `../` moves up one more level, `@self/` starts at
-`script` and `@game/` starts at `game`. Each child name waits up to 10
-seconds with `WaitForChild`, because on a client the module can run before the
-modules it requires have replicated. A child still missing after 10 seconds
-stops the `require` with an error naming the whole path and that child, so
+`script` and `@game/` starts at `game`. The generated code waits up to 10
+seconds for each child with `WaitForChild`, because on a client the module can run before the
+modules it requires have replicated. If a child is still missing after 10 seconds,
+the `require` fails with an error message that includes the whole path and
+that child, so
 `./Inventory` emits:
 
 ```luau
@@ -166,23 +167,23 @@ require(script.Parent:WaitForChild("Inventory", 10) or error("gleam-luau: script
 ## What the build checks in runtime Luau files
 
 The build reads every `require` in the `.luau` files it copies from runtime
-folders and follows each one to the module it names. A `require` it cannot
-follow stops the build with the line and the reason. That includes a path
+folders and resolves each one to the module its path refers to. If the build cannot
+resolve a `require`, it fails and prints the line and the reason. That includes a path
 held in a variable, built from strings, or looked up with a key only known
-when the module runs, and code that reaches the module loader through
+when the module runs, and code that calls the module loader through
 `getfenv`, `setfenv`, `loadstring` or `debug`. Write the path inline, as
 `require("./Signal")` or `require(script.Parent:FindFirstChild("Signal"))`.
 
-A `require` that leads outside the output folder builds with a warning,
-because the build cannot see whether the module exists. That covers a path
-that climbs above the output folder, a `game:GetService(...)` path, and an
+A `require` whose path is outside the output folder builds with a warning,
+because the build cannot check whether the module exists. That covers a path
+with `..` steps above the output folder, a `game:GetService(...)` path, and an
 `@alias` path.
 
-The paths only hold if the instances they pass through stay where Rojo put
-them. The build refuses code that renames, moves or removes instances on a
+The paths are only correct if the instances in them stay where Rojo put
+them. The build fails on code that renames, moves or removes instances on a
 chain written directly from `script`, `game`, `workspace` or `stats()`: setting
 `Parent` or `Name`, calling `Destroy`, `Remove`, `ClearAllChildren` or
-`BreakJoints`, handing an instance to the Debris service, and the `Humanoid`
+`BreakJoints`, passing an instance to the Debris service, and the `Humanoid`
 and `Player` methods that move or remove instances. Copies made with
 `:Clone()` and instances made with `Instance.new` may be changed freely.
 
@@ -400,7 +401,7 @@ tuples, `BitArray` encoding and decoding, and `gleam_roblox` math and `Part`
 mutations. The TypeScript consumer in `ts/src/consumer.ts` narrows variants on
 their `Variant` name with exhaustive `switch` statements, reads labelled fields
 by label (`status.score`) and the unlabelled payload of `Option` and `Result`
-at `[1]`, walks `GleamList`, and passes live Roblox `Part` and `Vector3` values
+at `[1]`, iterates over `GleamList`, and passes live Roblox `Part` and `Vector3` values
 into Gleam.
 
 From `examples/rbxts_interop/`, run the pure Gleam test suite in the embedded
