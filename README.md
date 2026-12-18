@@ -6,7 +6,7 @@
 
 **A compiler from [Gleam](https://gleam.run/) to Luau, with the Roblox API typed class by class.**
 
-gleam-luau turns a Gleam project into Luau ModuleScripts that Rojo syncs into Roblox Studio.
+gleam-luau compiles a Gleam project into Luau ModuleScripts, which Rojo syncs into Roblox Studio.
 
 <p>
   <a href="https://github.com/CheckPickerUpper/gleam-luau/stargazers"><img src="https://img.shields.io/github/stars/CheckPickerUpper/gleam-luau?style=flat-square&amp;logo=github&amp;color=2D0A65" alt="GitHub stars"></a>
@@ -42,7 +42,7 @@ To call Roblox's API, add the `gleam_roblox` package from this repository to you
 
 ## The Roblox API
 
-`gleam_roblox` is generated from Roblox's API dump. Each class is a type that carries its parent classes, so a function written for `BasePart` takes a `Part` or a `MeshPart`, and a `Folder` is a type error:
+`gleam_roblox` is generated from Roblox's API dump. Each class is a type that includes its parent classes, so a function written for `BasePart` accepts a `Part` or a `MeshPart`, and passing a `Folder` is a type error:
 
 ```gleam
 let door = part.new()
@@ -53,7 +53,7 @@ base_part.set_transparency(props, value: 0.5)
 // error: a Folder is not a BasePart
 ```
 
-When you only have a plain `Instance`, such as a child you looked up by name, `instance.narrow(child, part.class())` checks its class with `IsA` and gives back `Some(part)` or `None`.
+When you only have a plain `Instance`, such as a child you looked up by name, `instance.narrow(child, part.class())` checks its class with `IsA` and returns `Some(part)` or `None`.
 
 ## Waiting and yielding
 
@@ -70,15 +70,15 @@ A helper function that has no `yield` parameter can't call `task.wait`, so it ca
 
 ## Generated Luau
 
-When a script loads a module that hasn't arrived from the server yet, it waits for it. If the module is still missing after 10 seconds, the error names its path.
+When a script requires a module that hasn't replicated from the server yet, the generated `require` waits for it. If the module is still missing after 10 seconds, the error message includes the module's path.
 
-Roblox functions that return lists, such as `GetChildren`, hand back Roblox's own table without copying it.
+Bindings for Roblox functions that return lists, such as `GetChildren`, return Roblox's own table instead of a copy.
 
 The generated Luau runs at the same speed as Luau written by hand: mapping over a 1,000-item list took 62.0 µs against 61.8 µs for the hand-written version, measured in Lune, a standalone Luau runtime.
 
 ## Using it with roblox-ts
 
-Every Gleam module comes with a TypeScript type file, so roblox-ts code imports it like any other module:
+gleam-luau writes a TypeScript type file next to every Gleam module, so you can import the module from roblox-ts like any other module:
 
 ```gleam
 // src/example/scoring.gleam
@@ -105,9 +105,9 @@ if (rank.Variant === "Gold") {
 }
 ```
 
-TypeScript checks the rank by its name, so this code still works if you reorder `Bronze` and `Gold` in Gleam.
+The TypeScript code compares the rank's `Variant` name, so it still works if you reorder `Bronze` and `Gold` in Gleam.
 
-Gleam can call an existing Luau or roblox-ts module too:
+You can also call an existing Luau or roblox-ts module from Gleam:
 
 ```gleam
 @external(javascript, "roblox:./Inventory", "itemName")
@@ -133,4 +133,4 @@ gleam-luau is at `0.1.0`. Until `1.0.0`, a release that bumps the middle number 
 
 ## License
 
-[MIT](LICENSE). The header illustration adapts [Lucy, Gleam's starfish mascot](https://gleam.run/branding/).
+[MIT](LICENSE). The header illustration is adapted from [Lucy, Gleam's starfish mascot](https://gleam.run/branding/).
