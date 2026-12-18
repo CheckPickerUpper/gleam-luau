@@ -1,5 +1,6 @@
 import roblox/types.{
-  type ClassToken, type Instance, type LanguageService, type Variant, type Yield,
+  type Array, type ClassToken, type Instance, type LanguageService, type Variant,
+  type Yield,
 }
 
 /// Class token for narrowing values to `LanguageService`.
@@ -15,6 +16,6 @@ pub fn service() -> Instance(LanguageService)
 @external(javascript, "roblox:yield_method", "GetCapabilitiesUsedInPackageAsync")
 pub fn get_capabilities_used_in_package_async(
   self: Instance(LanguageService),
-  instances instances: List(Instance(sub_1)),
+  instances instances: Array(Instance(sub_1)),
   yield yield: Yield,
 ) -> Variant

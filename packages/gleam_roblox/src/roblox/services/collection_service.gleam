@@ -1,5 +1,5 @@
 import roblox/types.{
-  type ClassToken, type CollectionHandle, type CollectionService,
+  type Array, type ClassToken, type CollectionHandle, type CollectionService,
   type Connection, type Instance, type Signal, type Unknown, type Variant,
   type Yield,
 }
@@ -30,15 +30,15 @@ pub fn create_collection(
 ) -> CollectionHandle
 
 /// Calls `CollectionService:GetAllTags`.
-@external(javascript, "roblox:method_list", "GetAllTags")
-pub fn get_all_tags(self: Instance(CollectionService)) -> List(Variant)
+@external(javascript, "roblox:method_array", "GetAllTags")
+pub fn get_all_tags(self: Instance(CollectionService)) -> Array(Variant)
 
 /// Calls `CollectionService:GetCollections`.
-@external(javascript, "roblox:method_list", "GetCollections")
+@external(javascript, "roblox:method_array", "GetCollections")
 pub fn get_collections(
   self: Instance(CollectionService),
   instance instance: Instance(sub_1),
-) -> List(Variant)
+) -> Array(Variant)
 
 /// Calls `CollectionService:GetInstanceAddedSignal`.
 @external(javascript, "roblox:method", "GetInstanceAddedSignal")
@@ -55,18 +55,18 @@ pub fn get_instance_removed_signal(
 ) -> Signal(Variant)
 
 /// Calls `CollectionService:GetTagged`.
-@external(javascript, "roblox:method_list", "GetTagged")
+@external(javascript, "roblox:method_array", "GetTagged")
 pub fn get_tagged(
   self: Instance(CollectionService),
   tag tag: String,
-) -> List(Instance(Unknown))
+) -> Array(Instance(Unknown))
 
 /// Calls `CollectionService:GetTags`.
-@external(javascript, "roblox:method_list", "GetTags")
+@external(javascript, "roblox:method_array", "GetTags")
 pub fn get_tags(
   self: Instance(CollectionService),
   instance instance: Instance(sub_1),
-) -> List(Variant)
+) -> Array(Variant)
 
 /// Calls `CollectionService:HasTag`.
 @external(javascript, "roblox:method", "HasTag")

@@ -1,6 +1,6 @@
 import roblox/enums/audio_channel_layout
 import roblox/types.{
-  type AudioRecorder, type ClassToken, type Connection, type Content,
+  type Array, type AudioRecorder, type ClassToken, type Connection, type Content,
   type Instance, type Unknown, type Variant, type Wire, type Yield,
 }
 
@@ -39,19 +39,19 @@ pub fn time_length(self: Instance(AudioRecorder)) -> Float
 pub fn clear(self: Instance(AudioRecorder)) -> Nil
 
 /// Calls `AudioRecorder:GetConnectedWires`.
-@external(javascript, "roblox:method_list", "GetConnectedWires")
+@external(javascript, "roblox:method_array", "GetConnectedWires")
 pub fn get_connected_wires(
   self: Instance(AudioRecorder),
   pin pin: String,
-) -> List(Instance(Unknown))
+) -> Array(Instance(Unknown))
 
 /// Calls `AudioRecorder:GetInputPins`.
-@external(javascript, "roblox:method_list", "GetInputPins")
-pub fn get_input_pins(self: Instance(AudioRecorder)) -> List(Variant)
+@external(javascript, "roblox:method_array", "GetInputPins")
+pub fn get_input_pins(self: Instance(AudioRecorder)) -> Array(Variant)
 
 /// Calls `AudioRecorder:GetOutputPins`.
-@external(javascript, "roblox:method_list", "GetOutputPins")
-pub fn get_output_pins(self: Instance(AudioRecorder)) -> List(Variant)
+@external(javascript, "roblox:method_array", "GetOutputPins")
+pub fn get_output_pins(self: Instance(AudioRecorder)) -> Array(Variant)
 
 /// Calls `AudioRecorder:GetTemporaryContent`.
 @external(javascript, "roblox:method", "GetTemporaryContent")
@@ -69,11 +69,11 @@ pub fn can_record_async(
 ) -> Bool
 
 /// Calls `AudioRecorder:GetUnrecordableInstancesAsync`.
-@external(javascript, "roblox:yield_method_list", "GetUnrecordableInstancesAsync")
+@external(javascript, "roblox:yield_method_array", "GetUnrecordableInstancesAsync")
 pub fn get_unrecordable_instances_async(
   self: Instance(AudioRecorder),
   yield yield: Yield,
-) -> List(Instance(Unknown))
+) -> Array(Instance(Unknown))
 
 /// Calls `AudioRecorder:RecordAsync`.
 @external(javascript, "roblox:yield_method", "RecordAsync")

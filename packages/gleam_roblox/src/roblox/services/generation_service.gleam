@@ -1,7 +1,7 @@
 import gleam/option.{type Option}
 import roblox/types.{
-  type BasePart, type ClassToken, type GenerationService, type Instance,
-  type LuauFunction, type MeshPart, type PVInstance, type Player,
+  type Array, type BasePart, type ClassToken, type GenerationService,
+  type Instance, type LuauFunction, type MeshPart, type PVInstance, type Player,
   type TriangleMeshPart, type Unknown, type Variant, type Yield,
 }
 
@@ -74,7 +74,7 @@ pub fn get_generation_balance_async(
 @external(javascript, "roblox:yield_method", "GetGenerationDetailsAsync")
 pub fn get_generation_details_async(
   self: Instance(GenerationService),
-  model_ids model_ids: List(Variant),
+  model_ids model_ids: Array(Variant),
   input input: Variant,
   yield yield: Yield,
 ) -> String

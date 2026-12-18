@@ -1,5 +1,6 @@
 import gleam/list
 import gleam/option.{type Option, None, Some}
+import roblox/array
 import roblox/connection
 import roblox/data_types/cframe
 import roblox/data_types/vector3
@@ -133,7 +134,7 @@ fn on_current_and_joining_players(
 ) -> Connection {
   players_service
   |> players.get_players
-  |> list.each(fn(entry) {
+  |> array.fold(from: Nil, with: fn(_, entry) {
     case instance.narrow(entry, to: player.class()) {
       Some(existing_player) -> visit(existing_player)
       None -> Nil

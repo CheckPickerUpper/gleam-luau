@@ -1,8 +1,9 @@
 import gleam/option.{type Option}
 import roblox/enums/animation_priority
 import roblox/types.{
-  type Animation, type AnimationTrack, type ClassToken, type Connection,
-  type Instance, type Signal, type Unknown, type Variant, type Yield,
+  type Animation, type AnimationTrack, type Array, type ClassToken,
+  type Connection, type Instance, type Signal, type Unknown, type Variant,
+  type Yield,
 }
 
 /// Class token for narrowing values to `AnimationTrack`.
@@ -105,8 +106,8 @@ pub fn get_target_instance(
 ) -> Option(Instance(Unknown))
 
 /// Calls `AnimationTrack:GetTargetNames`.
-@external(javascript, "roblox:method_list", "GetTargetNames")
-pub fn get_target_names(self: Instance(AnimationTrack)) -> List(Variant)
+@external(javascript, "roblox:method_array", "GetTargetNames")
+pub fn get_target_names(self: Instance(AnimationTrack)) -> Array(Variant)
 
 /// Calls `AnimationTrack:GetTimeOfKeyframe`.
 @external(javascript, "roblox:method", "GetTimeOfKeyframe")

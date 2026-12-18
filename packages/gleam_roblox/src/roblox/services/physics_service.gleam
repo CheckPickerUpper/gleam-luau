@@ -1,5 +1,5 @@
 import roblox/types.{
-  type ClassToken, type Instance, type PhysicsService, type Variant,
+  type Array, type ClassToken, type Instance, type PhysicsService, type Variant,
 }
 
 /// Class token for narrowing values to `PhysicsService`.
@@ -33,10 +33,10 @@ pub fn collision_groups_are_collidable(
 pub fn get_max_collision_groups(self: Instance(PhysicsService)) -> Int
 
 /// Calls `PhysicsService:GetRegisteredCollisionGroups`.
-@external(javascript, "roblox:method_list", "GetRegisteredCollisionGroups")
+@external(javascript, "roblox:method_array", "GetRegisteredCollisionGroups")
 pub fn get_registered_collision_groups(
   self: Instance(PhysicsService),
-) -> List(Variant)
+) -> Array(Variant)
 
 /// Calls `PhysicsService:IsCollisionGroupRegistered`.
 @external(javascript, "roblox:method", "IsCollisionGroupRegistered")

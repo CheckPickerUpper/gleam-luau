@@ -1,7 +1,8 @@
 import roblox/enums/chat_version
 import roblox/types.{
-  type ClassToken, type Connection, type Instance, type TextChatMessage,
-  type TextChatService, type Unknown, type User, type Variant, type Yield,
+  type Array, type ClassToken, type Connection, type Instance,
+  type TextChatMessage, type TextChatService, type Unknown, type User,
+  type Variant, type Yield,
 }
 
 /// Class token for narrowing values to `TextChatService`.
@@ -76,21 +77,21 @@ pub fn can_users_chat_async(
 ) -> Bool
 
 /// Calls `TextChatService:CanUsersDirectChatAsync`.
-@external(javascript, "roblox:yield_method_list", "CanUsersDirectChatAsync")
+@external(javascript, "roblox:yield_method_array", "CanUsersDirectChatAsync")
 pub fn can_users_direct_chat_async(
   self: Instance(TextChatService),
   requester_user_id requester_user_id: User,
-  user_ids user_ids: List(Variant),
+  user_ids user_ids: Array(Variant),
   yield yield: Yield,
-) -> List(Variant)
+) -> Array(Variant)
 
 /// Calls `TextChatService:GetChatGroupsAsync`.
-@external(javascript, "roblox:yield_method_list", "GetChatGroupsAsync")
+@external(javascript, "roblox:yield_method_array", "GetChatGroupsAsync")
 pub fn get_chat_groups_async(
   self: Instance(TextChatService),
-  players players: List(Instance(sub_1)),
+  players players: Array(Instance(sub_1)),
   yield yield: Yield,
-) -> List(Variant)
+) -> Array(Variant)
 
 /// Connects to the `TextChatService.BubbleDisplayed` event.
 @external(javascript, "roblox:event_connect", "BubbleDisplayed")

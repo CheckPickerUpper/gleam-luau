@@ -10,11 +10,62 @@ use serde::{
     de::{IgnoredAny, MapAccess, Visitor},
 };
 
-use super::CliError;
-
 const DEFAULT_ROJO_FILES: [&str; 2] = ["default.project.json", "studio.project.json"];
 const ROJO_SINGLE_FILE_EXTENSIONS: [&str; 8] =
     ["luau", "lua", "json", "toml", "rbxm", "rbxmx", "txt", "csv"];
+
+/// Why resolving an output directory from a Rojo project file failed.
+#[derive(Debug, thiserror::Error)]
+pub(crate) enum RojoError {
+    /// A Rojo project file could not be read.
+    #[error("could not read {path:?}: {cause}")]
+    ReadProject {
+        /// Path to the Rojo project file.
+        path: PathBuf,
+        /// The filesystem error.
+        #[source]
+        cause: io::Error,
+    },
+    /// A Rojo project file could not be parsed as JSON matching the Rojo tree format.
+    #[error("could not parse Rojo project {path:?}: {cause}")]
+    ParseProject {
+        /// Path to the Rojo project file.
+        path: PathBuf,
+        /// The JSON parsing error.
+        #[source]
+        cause: serde_json::Error,
+    },
+    /// An explicit `--rojo` project file mapped no directory `$path`.
+    #[error(
+        "Rojo project {rojo_path:?} has no directory `$path`; pass `--out` to choose an output directory"
+    )]
+    NoOutputDirectory {
+        /// Path to the Rojo project file.
+        rojo_path: PathBuf,
+    },
+    /// A Rojo project file mapped more than one directory `$path`.
+    #[error(
+        "Rojo project {rojo_path:?} maps multiple directory `$path` entries ({}); pass `--out` to choose one",
+        format_paths(candidates)
+    )]
+    AmbiguousOutput {
+        /// Path to the Rojo project file.
+        rojo_path: PathBuf,
+        /// The candidate output directories found in the Rojo tree.
+        candidates: Vec<PathBuf>,
+    },
+}
+
+/// Inputs used to choose the output directory source for a build or watch run.
+#[derive(Clone, Copy)]
+pub(super) struct OutputDirectorySelection<'args> {
+    /// Path to the Gleam project directory containing `gleam.toml`.
+    pub(super) project_root: &'args Path,
+    /// Explicit output directory from `--out`, overriding Rojo detection.
+    pub(super) output_directory: Option<&'args Path>,
+    /// Explicit Rojo project file from `--rojo`, used when `--out` is omitted.
+    pub(super) rojo_path: Option<&'args Path>,
+}
 
 /// How the output directory for compiled `.luau` files is chosen.
 #[derive(Clone, Copy)]
@@ -30,10 +81,26 @@ pub(super) enum OutputDirectorySource<'args> {
     },
 }
 
+/// Chooses the output directory source from explicit `--out`, `--rojo`, or auto-detection.
+#[must_use]
+pub(super) fn select_output_directory_source(
+    selection: OutputDirectorySelection<'_>,
+) -> OutputDirectorySource<'_> {
+    if let Some(output_directory) = selection.output_directory {
+        return OutputDirectorySource::ExplicitDirectory(output_directory);
+    }
+    if let Some(rojo_path) = selection.rojo_path {
+        return OutputDirectorySource::RojoProject(rojo_path);
+    }
+    OutputDirectorySource::AutoDetect {
+        project_root: selection.project_root,
+    }
+}
+
 /// Resolves the output directory from `--out`, `--rojo`, or a project Rojo file.
 pub(super) fn resolve_output_directory(
     source: OutputDirectorySource<'_>,
-) -> Result<PathBuf, CliError> {
+) -> Result<PathBuf, RojoError> {
     match source {
         OutputDirectorySource::ExplicitDirectory(output_directory) => {
             Ok(output_directory.to_path_buf())
@@ -45,24 +112,24 @@ pub(super) fn resolve_output_directory(
     }
 }
 
-fn resolve_explicit_rojo_directory(rojo_path: &Path) -> Result<PathBuf, CliError> {
-    let contents = fs::read_to_string(rojo_path).map_err(|cause| CliError::ReadFile {
+fn resolve_explicit_rojo_directory(rojo_path: &Path) -> Result<PathBuf, RojoError> {
+    let contents = fs::read_to_string(rojo_path).map_err(|cause| RojoError::ReadProject {
         path: rojo_path.to_path_buf(),
         cause,
     })?;
     match select_rojo_directory(rojo_path, &contents)? {
         RojoDirectorySelection::Single(directory) => Ok(directory),
-        RojoDirectorySelection::NoneFound => Err(CliError::NoRojoOutputDirectory {
+        RojoDirectorySelection::NoneFound => Err(RojoError::NoOutputDirectory {
             rojo_path: rojo_path.to_path_buf(),
         }),
-        RojoDirectorySelection::Multiple(candidates) => Err(CliError::AmbiguousRojoOutput {
+        RojoDirectorySelection::Multiple(candidates) => Err(RojoError::AmbiguousOutput {
             rojo_path: rojo_path.to_path_buf(),
             candidates,
         }),
     }
 }
 
-fn resolve_auto_detected_directory(project_root: &Path) -> Result<PathBuf, CliError> {
+fn resolve_auto_detected_directory(project_root: &Path) -> Result<PathBuf, RojoError> {
     for file_name in DEFAULT_ROJO_FILES {
         let candidate_path = project_root.join(file_name);
         let contents = match read_optional_file(&candidate_path)? {
@@ -72,7 +139,7 @@ fn resolve_auto_detected_directory(project_root: &Path) -> Result<PathBuf, CliEr
         return match select_rojo_directory(&candidate_path, &contents)? {
             RojoDirectorySelection::Single(directory) => Ok(directory),
             RojoDirectorySelection::NoneFound => Ok(default_output_directory(project_root)),
-            RojoDirectorySelection::Multiple(candidates) => Err(CliError::AmbiguousRojoOutput {
+            RojoDirectorySelection::Multiple(candidates) => Err(RojoError::AmbiguousOutput {
                 rojo_path: candidate_path,
                 candidates,
             }),
@@ -156,11 +223,11 @@ enum OptionalFile {
     Missing,
 }
 
-fn read_optional_file(path: &Path) -> Result<OptionalFile, CliError> {
+fn read_optional_file(path: &Path) -> Result<OptionalFile, RojoError> {
     match fs::read_to_string(path) {
         Ok(contents) => Ok(OptionalFile::Found(contents)),
         Err(cause) if cause.kind() == io::ErrorKind::NotFound => Ok(OptionalFile::Missing),
-        Err(cause) => Err(CliError::ReadFile {
+        Err(cause) => Err(RojoError::ReadProject {
             path: path.to_path_buf(),
             cause,
         }),
@@ -170,9 +237,9 @@ fn read_optional_file(path: &Path) -> Result<OptionalFile, CliError> {
 fn select_rojo_directory(
     rojo_path: &Path,
     contents: &str,
-) -> Result<RojoDirectorySelection, CliError> {
+) -> Result<RojoDirectorySelection, RojoError> {
     let project: RojoProject =
-        serde_json::from_str(contents).map_err(|cause| CliError::ParseRojoProject {
+        serde_json::from_str(contents).map_err(|cause| RojoError::ParseProject {
             path: rojo_path.to_path_buf(),
             cause,
         })?;
@@ -256,5 +323,16 @@ fn strip_leading_current_directory(path: &Path) -> &Path {
 
 #[must_use]
 fn default_output_directory(project_root: &Path) -> PathBuf {
-    project_root.join("build").join("luau")
+    project_root
+        .join(super::build_project::GLEAM_BUILD_FOLDER_NAME)
+        .join("luau")
+}
+
+#[must_use]
+fn format_paths(paths: &[PathBuf]) -> String {
+    paths
+        .iter()
+        .map(|path| path.display().to_string())
+        .collect::<Vec<_>>()
+        .join(", ")
 }

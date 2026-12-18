@@ -1,8 +1,8 @@
 import gleam/option.{type Option}
 import roblox/enums/key_interpolation_mode
 import roblox/types.{
-  type ClassToken, type Instance, type ValueCurve, type ValueCurveKey,
-  type Variant,
+  type Array, type ClassToken, type Instance, type ValueCurve,
+  type ValueCurveKey, type Variant,
 }
 
 /// Class token for narrowing values to `ValueCurve`.
@@ -30,15 +30,15 @@ pub fn get_key_at_index(
 ) -> ValueCurveKey
 
 /// Calls `ValueCurve:GetKeyIndicesAtTime`.
-@external(javascript, "roblox:method_list", "GetKeyIndicesAtTime")
+@external(javascript, "roblox:method_array", "GetKeyIndicesAtTime")
 pub fn get_key_indices_at_time(
   self: Instance(ValueCurve),
   time time: Float,
-) -> List(Variant)
+) -> Array(Variant)
 
 /// Calls `ValueCurve:GetKeys`.
-@external(javascript, "roblox:method_list", "GetKeys")
-pub fn get_keys(self: Instance(ValueCurve)) -> List(Variant)
+@external(javascript, "roblox:method_array", "GetKeys")
+pub fn get_keys(self: Instance(ValueCurve)) -> Array(Variant)
 
 /// Calls `ValueCurve:GetValueAtTime`.
 @external(javascript, "roblox:method_option", "GetValueAtTime")
@@ -48,20 +48,20 @@ pub fn get_value_at_time(
 ) -> Option(Variant)
 
 /// Calls `ValueCurve:InsertKey`.
-@external(javascript, "roblox:method_list", "InsertKey")
+@external(javascript, "roblox:method_array", "InsertKey")
 pub fn insert_key(
   self: Instance(ValueCurve),
   key key: ValueCurveKey,
-) -> List(Variant)
+) -> Array(Variant)
 
 /// Calls `ValueCurve:InsertKeyValue`.
-@external(javascript, "roblox:method_list", "InsertKeyValue")
+@external(javascript, "roblox:method_array", "InsertKeyValue")
 pub fn insert_key_value(
   self: Instance(ValueCurve),
   time time: Float,
   value value: Variant,
   key_interpolation_mode key_interpolation_mode: key_interpolation_mode.KeyInterpolationMode,
-) -> List(Variant)
+) -> Array(Variant)
 
 /// Calls `ValueCurve:RemoveKeyAtIndex`.
 @external(javascript, "roblox:method", "RemoveKeyAtIndex")
@@ -73,4 +73,4 @@ pub fn remove_key_at_index(
 
 /// Calls `ValueCurve:SetKeys`.
 @external(javascript, "roblox:method", "SetKeys")
-pub fn set_keys(self: Instance(ValueCurve), keys keys: List(Variant)) -> Int
+pub fn set_keys(self: Instance(ValueCurve), keys keys: Array(Variant)) -> Int

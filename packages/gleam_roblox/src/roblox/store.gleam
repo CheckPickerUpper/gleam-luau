@@ -8,8 +8,28 @@ fn cell_new(initial: state) -> Cell(state)
 @external(javascript, "roblox:cell_get", "get")
 fn cell_get(cell: Cell(state)) -> state
 
-@external(javascript, "roblox:cell_set", "set")
-fn cell_set(cell: Cell(state), value: state) -> Nil
+@external(javascript, "roblox:cell_update", "update")
+fn cell_update(cell: Cell(state), transition: fn(state) -> state) -> state
+
+@external(javascript, "roblox:cell_update_with", "update_with")
+fn cell_update_with(
+  cell: Cell(state),
+  reducer: fn(state, event) -> state,
+  event: event,
+) -> state
+
+@external(javascript, "roblox:cell_transition", "transition")
+fn cell_transition(
+  cell: Cell(state),
+  step: fn(state) -> #(state, effect),
+) -> effect
+
+@external(javascript, "roblox:cell_transition_with", "transition_with")
+fn cell_transition_with(
+  cell: Cell(state),
+  reducer: fn(state, event) -> #(state, effect),
+  event: event,
+) -> effect
 
 /// Mutable single-owner state container for wiring pure Gleam reducers to Roblox events.
 pub opaque type Store(state) {
@@ -32,10 +52,7 @@ pub fn update(
   store: Store(state),
   with transition: fn(state) -> state,
 ) -> state {
-  let current = cell_get(store.cell)
-  let next = transition(current)
-  cell_set(store.cell, next)
-  next
+  cell_update(store.cell, transition)
 }
 
 /// Applies `step`, commits the next state before returning the produced effect.
@@ -43,10 +60,7 @@ pub fn transition(
   store: Store(state),
   with step: fn(state) -> #(state, effect),
 ) -> effect {
-  let current = cell_get(store.cell)
-  let #(next, effect) = step(current)
-  cell_set(store.cell, next)
-  effect
+  cell_transition(store.cell, step)
 }
 
 /// Subscribes a pure Gleam reducer to a single-argument Roblox event.
@@ -56,9 +70,8 @@ pub fn connect(
   with reducer: fn(state, event) -> state,
 ) -> Connection {
   subscribe(fn(event) {
-    let current = cell_get(store.cell)
-    let next = reducer(current, event)
-    cell_set(store.cell, next)
+    let _ = cell_update_with(store.cell, reducer, event)
+    Nil
   })
 }
 
@@ -70,9 +83,7 @@ pub fn connect_with_effect(
   then perform: fn(effect) -> Nil,
 ) -> Connection {
   subscribe(fn(event) {
-    let current = cell_get(store.cell)
-    let #(next, effect) = reducer(current, event)
-    cell_set(store.cell, next)
+    let effect = cell_transition_with(store.cell, reducer, event)
     perform(effect)
   })
 }

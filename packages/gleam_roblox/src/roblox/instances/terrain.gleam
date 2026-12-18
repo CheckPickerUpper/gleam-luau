@@ -1,8 +1,8 @@
 import gleam/option.{type Option}
 import roblox/enums/material
 import roblox/types.{
-  type BasePart, type CFrame, type ClassToken, type Color3, type Instance,
-  type PVInstance, type Region3, type Region3int16, type Terrain,
+  type Array, type BasePart, type CFrame, type ClassToken, type Color3,
+  type Instance, type PVInstance, type Region3, type Region3int16, type Terrain,
   type TerrainIterateOperation, type TerrainModifyOperation,
   type TerrainReadOperation, type TerrainRegion, type TerrainWriteOperation,
   type Variant, type Vector3, type Vector3int16,
@@ -125,7 +125,7 @@ pub fn clear(self: Instance(PVInstance(BasePart(Terrain)))) -> Nil
 pub fn clear_voxels_async_beta(
   self: Instance(PVInstance(BasePart(Terrain))),
   region region: Region3,
-  channel_ids channel_ids: List(Variant),
+  channel_ids channel_ids: Array(Variant),
 ) -> Nil
 
 /// Calls `Terrain:CopyRegion`.
@@ -205,7 +205,7 @@ pub fn iterate_voxels_async_beta(
   self: Instance(PVInstance(BasePart(Terrain))),
   region region: Region3,
   resolution resolution: Int,
-  channel_ids channel_ids: List(Variant),
+  channel_ids channel_ids: Array(Variant),
 ) -> Option(TerrainIterateOperation)
 
 /// Calls `Terrain:ModifyVoxelsAsync_beta`.
@@ -214,7 +214,7 @@ pub fn modify_voxels_async_beta(
   self: Instance(PVInstance(BasePart(Terrain))),
   region region: Region3,
   resolution resolution: Int,
-  channel_ids channel_ids: List(Variant),
+  channel_ids channel_ids: Array(Variant),
 ) -> Option(TerrainModifyOperation)
 
 /// Calls `Terrain:PasteRegion`.
@@ -232,7 +232,7 @@ pub fn read_voxel_channels(
   self: Instance(PVInstance(BasePart(Terrain))),
   region region: Region3,
   resolution resolution: Float,
-  channel_ids channel_ids: List(Variant),
+  channel_ids channel_ids: Array(Variant),
 ) -> Variant
 
 /// Calls `Terrain:ReadVoxels`.
@@ -249,7 +249,7 @@ pub fn read_voxels_async_beta(
   self: Instance(PVInstance(BasePart(Terrain))),
   region region: Region3,
   resolution resolution: Int,
-  channel_ids channel_ids: List(Variant),
+  channel_ids channel_ids: Array(Variant),
 ) -> Option(TerrainReadOperation)
 
 /// Calls `Terrain:ReplaceMaterial`.
@@ -323,8 +323,8 @@ pub fn write_voxels(
   self: Instance(PVInstance(BasePart(Terrain))),
   region region: Region3,
   resolution resolution: Float,
-  materials materials: List(Variant),
-  occupancy occupancy: List(Variant),
+  materials materials: Array(Variant),
+  occupancy occupancy: Array(Variant),
 ) -> Nil
 
 /// Calls `Terrain:WriteVoxelsAsync_beta`.
@@ -333,5 +333,5 @@ pub fn write_voxels_async_beta(
   self: Instance(PVInstance(BasePart(Terrain))),
   region region: Region3,
   resolution resolution: Int,
-  channel_ids channel_ids: List(Variant),
+  channel_ids channel_ids: Array(Variant),
 ) -> Option(TerrainWriteOperation)

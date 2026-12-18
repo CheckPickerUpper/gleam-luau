@@ -1,8 +1,8 @@
 import roblox/enums/audio_api_rollout
 import roblox/enums/voice_chat_distance_attenuation_type
 import roblox/types.{
-  type ClassToken, type Instance, type User, type Variant, type VoiceChatService,
-  type Yield,
+  type Array, type ClassToken, type Instance, type User, type Variant,
+  type VoiceChatService, type Yield,
 }
 
 /// Class token for narrowing values to `VoiceChatService`.
@@ -52,12 +52,12 @@ pub fn set_use_audio_api(
 ) -> Nil
 
 /// Calls `VoiceChatService:GetChatGroupsAsync`.
-@external(javascript, "roblox:yield_method_list", "GetChatGroupsAsync")
+@external(javascript, "roblox:yield_method_array", "GetChatGroupsAsync")
 pub fn get_chat_groups_async(
   self: Instance(VoiceChatService),
-  players players: List(Instance(sub_1)),
+  players players: Array(Instance(sub_1)),
   yield yield: Yield,
-) -> List(Variant)
+) -> Array(Variant)
 
 /// Calls `VoiceChatService:IsVoiceEnabledForUserIdAsync`.
 @external(javascript, "roblox:yield_method", "IsVoiceEnabledForUserIdAsync")

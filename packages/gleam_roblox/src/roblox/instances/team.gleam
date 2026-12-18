@@ -1,6 +1,6 @@
 import roblox/types.{
-  type BrickColor, type ClassToken, type Connection, type Instance, type Player,
-  type Team, type Unknown, type Yield,
+  type Array, type BrickColor, type ClassToken, type Connection, type Instance,
+  type Player, type Team, type Unknown, type Yield,
 }
 
 /// Class token for narrowing values to `Team`.
@@ -29,8 +29,8 @@ pub fn team_color(self: Instance(Team)) -> BrickColor
 pub fn set_team_color(self: Instance(Team), value value: BrickColor) -> Nil
 
 /// Calls `Team:GetPlayers`.
-@external(javascript, "roblox:method_list", "GetPlayers")
-pub fn get_players(self: Instance(Team)) -> List(Instance(Unknown))
+@external(javascript, "roblox:method_array", "GetPlayers")
+pub fn get_players(self: Instance(Team)) -> Array(Instance(Unknown))
 
 /// Connects to the `Team.PlayerAdded` event.
 @external(javascript, "roblox:event_connect", "PlayerAdded")

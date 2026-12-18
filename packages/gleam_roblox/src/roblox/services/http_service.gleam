@@ -2,8 +2,8 @@ import gleam/option.{type Option}
 import roblox/enums/http_content_type
 import roblox/enums/web_stream_client_type
 import roblox/types.{
-  type ClassToken, type HttpService, type Instance, type Secret, type Variant,
-  type WebStreamClient, type Yield,
+  type Array, type ClassToken, type HttpService, type Instance, type Secret,
+  type Variant, type WebStreamClient, type Yield,
 }
 
 /// Class token for narrowing values to `HttpService`.
@@ -76,7 +76,7 @@ pub fn post_async(
 @external(javascript, "roblox:yield_method", "RequestAccessTokenScopesAsync")
 pub fn request_access_token_scopes_async(
   self: Instance(HttpService),
-  required_scopes required_scopes: List(Variant),
+  required_scopes required_scopes: Array(Variant),
   yield yield: Yield,
 ) -> Secret
 

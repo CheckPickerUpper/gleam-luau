@@ -1,6 +1,6 @@
 import roblox/types.{
-  type ClassToken, type Connection, type Instance, type RealtimeMedia,
-  type Unknown, type Variant, type Wire, type Yield,
+  type Array, type ClassToken, type Connection, type Instance,
+  type RealtimeMedia, type Unknown, type Variant, type Wire, type Yield,
 }
 
 /// Class token for narrowing values to `RealtimeMedia`.
@@ -29,19 +29,19 @@ pub fn is_connection_weak(self: Instance(RealtimeMedia)) -> Bool
 pub fn disconnect(self: Instance(RealtimeMedia)) -> Nil
 
 /// Calls `RealtimeMedia:GetConnectedWires`.
-@external(javascript, "roblox:method_list", "GetConnectedWires")
+@external(javascript, "roblox:method_array", "GetConnectedWires")
 pub fn get_connected_wires(
   self: Instance(RealtimeMedia),
   pin pin: String,
-) -> List(Instance(Unknown))
+) -> Array(Instance(Unknown))
 
 /// Calls `RealtimeMedia:GetInputPins`.
-@external(javascript, "roblox:method_list", "GetInputPins")
-pub fn get_input_pins(self: Instance(RealtimeMedia)) -> List(Variant)
+@external(javascript, "roblox:method_array", "GetInputPins")
+pub fn get_input_pins(self: Instance(RealtimeMedia)) -> Array(Variant)
 
 /// Calls `RealtimeMedia:GetOutputPins`.
-@external(javascript, "roblox:method_list", "GetOutputPins")
-pub fn get_output_pins(self: Instance(RealtimeMedia)) -> List(Variant)
+@external(javascript, "roblox:method_array", "GetOutputPins")
+pub fn get_output_pins(self: Instance(RealtimeMedia)) -> Array(Variant)
 
 /// Calls `RealtimeMedia:SendMessage`.
 @external(javascript, "roblox:method", "SendMessage")

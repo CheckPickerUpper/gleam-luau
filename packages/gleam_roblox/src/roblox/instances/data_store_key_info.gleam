@@ -1,5 +1,6 @@
 import roblox/types.{
-  type ClassToken, type DataStoreKeyInfo, type Instance, type Variant,
+  type Array, type ClassToken, type DataStoreKeyInfo, type Instance,
+  type Variant,
 }
 
 /// Class token for narrowing values to `DataStoreKeyInfo`.
@@ -24,5 +25,5 @@ pub fn version(self: Instance(DataStoreKeyInfo)) -> String
 pub fn get_metadata(self: Instance(DataStoreKeyInfo)) -> Variant
 
 /// Calls `DataStoreKeyInfo:GetUserIds`.
-@external(javascript, "roblox:method_list", "GetUserIds")
-pub fn get_user_ids(self: Instance(DataStoreKeyInfo)) -> List(Variant)
+@external(javascript, "roblox:method_array", "GetUserIds")
+pub fn get_user_ids(self: Instance(DataStoreKeyInfo)) -> Array(Variant)

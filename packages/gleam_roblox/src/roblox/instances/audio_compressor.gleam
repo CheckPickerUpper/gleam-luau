@@ -1,6 +1,6 @@
 import roblox/types.{
-  type AudioCompressor, type ClassToken, type Connection, type Instance,
-  type Unknown, type Variant, type Wire, type Yield,
+  type Array, type AudioCompressor, type ClassToken, type Connection,
+  type Instance, type Unknown, type Variant, type Wire, type Yield,
 }
 
 /// Class token for narrowing values to `AudioCompressor`.
@@ -64,19 +64,19 @@ pub fn threshold(self: Instance(AudioCompressor)) -> Float
 pub fn set_threshold(self: Instance(AudioCompressor), value value: Float) -> Nil
 
 /// Calls `AudioCompressor:GetConnectedWires`.
-@external(javascript, "roblox:method_list", "GetConnectedWires")
+@external(javascript, "roblox:method_array", "GetConnectedWires")
 pub fn get_connected_wires(
   self: Instance(AudioCompressor),
   pin pin: String,
-) -> List(Instance(Unknown))
+) -> Array(Instance(Unknown))
 
 /// Calls `AudioCompressor:GetInputPins`.
-@external(javascript, "roblox:method_list", "GetInputPins")
-pub fn get_input_pins(self: Instance(AudioCompressor)) -> List(Variant)
+@external(javascript, "roblox:method_array", "GetInputPins")
+pub fn get_input_pins(self: Instance(AudioCompressor)) -> Array(Variant)
 
 /// Calls `AudioCompressor:GetOutputPins`.
-@external(javascript, "roblox:method_list", "GetOutputPins")
-pub fn get_output_pins(self: Instance(AudioCompressor)) -> List(Variant)
+@external(javascript, "roblox:method_array", "GetOutputPins")
+pub fn get_output_pins(self: Instance(AudioCompressor)) -> Array(Variant)
 
 /// Connects to the `AudioCompressor.WiringChanged` event.
 @external(javascript, "roblox:event_connect", "WiringChanged")

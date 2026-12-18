@@ -1,4 +1,6 @@
-import roblox/types.{type ClassToken, type Instance, type Keyframe, type Unknown}
+import roblox/types.{
+  type Array, type ClassToken, type Instance, type Keyframe, type Unknown,
+}
 
 /// Class token for narrowing values to `Keyframe`.
 pub fn class() -> ClassToken(Instance(Keyframe)) {
@@ -29,12 +31,12 @@ pub fn add_marker(
 pub fn add_pose(self: Instance(Keyframe), pose pose: Instance(sub_1)) -> Nil
 
 /// Calls `Keyframe:GetMarkers`.
-@external(javascript, "roblox:method_list", "GetMarkers")
-pub fn get_markers(self: Instance(Keyframe)) -> List(Instance(Unknown))
+@external(javascript, "roblox:method_array", "GetMarkers")
+pub fn get_markers(self: Instance(Keyframe)) -> Array(Instance(Unknown))
 
 /// Calls `Keyframe:GetPoses`.
-@external(javascript, "roblox:method_list", "GetPoses")
-pub fn get_poses(self: Instance(Keyframe)) -> List(Instance(Unknown))
+@external(javascript, "roblox:method_array", "GetPoses")
+pub fn get_poses(self: Instance(Keyframe)) -> Array(Instance(Unknown))
 
 /// Calls `Keyframe:RemoveMarker`.
 @external(javascript, "roblox:method", "RemoveMarker")

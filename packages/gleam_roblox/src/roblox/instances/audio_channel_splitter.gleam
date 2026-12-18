@@ -1,7 +1,7 @@
 import roblox/enums/audio_channel_layout
 import roblox/types.{
-  type AudioChannelSplitter, type ClassToken, type Connection, type Instance,
-  type Unknown, type Variant, type Wire, type Yield,
+  type Array, type AudioChannelSplitter, type ClassToken, type Connection,
+  type Instance, type Unknown, type Variant, type Wire, type Yield,
 }
 
 /// Class token for narrowing values to `AudioChannelSplitter`.
@@ -27,19 +27,19 @@ pub fn set_layout(
 ) -> Nil
 
 /// Calls `AudioChannelSplitter:GetConnectedWires`.
-@external(javascript, "roblox:method_list", "GetConnectedWires")
+@external(javascript, "roblox:method_array", "GetConnectedWires")
 pub fn get_connected_wires(
   self: Instance(AudioChannelSplitter),
   pin pin: String,
-) -> List(Instance(Unknown))
+) -> Array(Instance(Unknown))
 
 /// Calls `AudioChannelSplitter:GetInputPins`.
-@external(javascript, "roblox:method_list", "GetInputPins")
-pub fn get_input_pins(self: Instance(AudioChannelSplitter)) -> List(Variant)
+@external(javascript, "roblox:method_array", "GetInputPins")
+pub fn get_input_pins(self: Instance(AudioChannelSplitter)) -> Array(Variant)
 
 /// Calls `AudioChannelSplitter:GetOutputPins`.
-@external(javascript, "roblox:method_list", "GetOutputPins")
-pub fn get_output_pins(self: Instance(AudioChannelSplitter)) -> List(Variant)
+@external(javascript, "roblox:method_array", "GetOutputPins")
+pub fn get_output_pins(self: Instance(AudioChannelSplitter)) -> Array(Variant)
 
 /// Connects to the `AudioChannelSplitter.WiringChanged` event.
 @external(javascript, "roblox:event_connect", "WiringChanged")

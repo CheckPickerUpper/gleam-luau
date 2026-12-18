@@ -3,7 +3,7 @@ import roblox/enums/experience_rating_result
 import roblox/enums/rsvp_status
 import roblox/enums/self_view_position
 import roblox/types.{
-  type ClassToken, type Connection, type Instance, type Player,
+  type Array, type ClassToken, type Connection, type Instance, type Player,
   type SocialService, type Unknown, type User, type Variant, type Yield,
 }
 
@@ -17,11 +17,11 @@ pub fn class() -> ClassToken(Instance(SocialService)) {
 pub fn service() -> Instance(SocialService)
 
 /// Calls `SocialService:GetPlayersByPartyId`.
-@external(javascript, "roblox:method_list", "GetPlayersByPartyId")
+@external(javascript, "roblox:method_array", "GetPlayersByPartyId")
 pub fn get_players_by_party_id(
   self: Instance(SocialService),
   party_id party_id: String,
-) -> List(Instance(Unknown))
+) -> Array(Instance(Unknown))
 
 /// Calls `SocialService:HideSelfView`.
 @external(javascript, "roblox:method", "HideSelfView")
@@ -68,19 +68,19 @@ pub fn get_experience_event_async(
 ) -> Option(Variant)
 
 /// Calls `SocialService:GetPartyAsync`.
-@external(javascript, "roblox:yield_method_list", "GetPartyAsync")
+@external(javascript, "roblox:yield_method_array", "GetPartyAsync")
 pub fn get_party_async(
   self: Instance(SocialService),
   party_id party_id: String,
   yield yield: Yield,
-) -> List(Variant)
+) -> Array(Variant)
 
 /// Calls `SocialService:GetUpcomingExperienceEventsAsync`.
-@external(javascript, "roblox:yield_method_list", "GetUpcomingExperienceEventsAsync")
+@external(javascript, "roblox:yield_method_array", "GetUpcomingExperienceEventsAsync")
 pub fn get_upcoming_experience_events_async(
   self: Instance(SocialService),
   yield yield: Yield,
-) -> List(Variant)
+) -> Array(Variant)
 
 /// Calls `SocialService:PromptFeedbackSubmissionAsync`.
 @external(javascript, "roblox:yield_method", "PromptFeedbackSubmissionAsync")
@@ -118,14 +118,14 @@ pub fn prompt_rsvp_to_event_async(
 @external(javascript, "roblox:event_connect", "GameInvitePromptClosed")
 pub fn on_game_invite_prompt_closed(
   self: Instance(SocialService),
-  notify: fn(Instance(Unknown), List(Variant)) -> Nil,
+  notify: fn(Instance(Unknown), Array(Variant)) -> Nil,
 ) -> Connection
 
 /// Connects once to the `SocialService.GameInvitePromptClosed` event.
 @external(javascript, "roblox:event_once", "GameInvitePromptClosed")
 pub fn once_game_invite_prompt_closed(
   self: Instance(SocialService),
-  notify: fn(Instance(Unknown), List(Variant)) -> Nil,
+  notify: fn(Instance(Unknown), Array(Variant)) -> Nil,
 ) -> Connection
 
 /// Yields until `SocialService.GameInvitePromptClosed` fires.
@@ -133,7 +133,7 @@ pub fn once_game_invite_prompt_closed(
 pub fn wait_game_invite_prompt_closed(
   self: Instance(SocialService),
   yield: Yield,
-) -> #(Instance(Unknown), List(Variant))
+) -> #(Instance(Unknown), Array(Variant))
 
 /// Connects to the `SocialService.ShareSheetClosed` event.
 @external(javascript, "roblox:event_connect", "ShareSheetClosed")

@@ -1,6 +1,6 @@
 import roblox/types.{
-  type AnimationClip, type ClassToken, type Instance, type KeyframeSequence,
-  type Unknown,
+  type AnimationClip, type Array, type ClassToken, type Instance,
+  type KeyframeSequence, type Unknown,
 }
 
 /// Class token for narrowing values to `KeyframeSequence`.
@@ -20,10 +20,10 @@ pub fn add_keyframe(
 ) -> Nil
 
 /// Calls `KeyframeSequence:GetKeyframes`.
-@external(javascript, "roblox:method_list", "GetKeyframes")
+@external(javascript, "roblox:method_array", "GetKeyframes")
 pub fn get_keyframes(
   self: Instance(AnimationClip(KeyframeSequence)),
-) -> List(Instance(Unknown))
+) -> Array(Instance(Unknown))
 
 /// Calls `KeyframeSequence:RemoveKeyframe`.
 @external(javascript, "roblox:method", "RemoveKeyframe")

@@ -1,7 +1,8 @@
 import roblox/enums/asset_fetch_status
 import roblox/types.{
-  type ClassToken, type Connection, type ContentId, type ContentProvider,
-  type Instance, type LuauFunction, type Signal, type Variant, type Yield,
+  type Array, type ClassToken, type Connection, type ContentId,
+  type ContentProvider, type Instance, type LuauFunction, type Signal,
+  type Variant, type Yield,
 }
 
 /// Class token for narrowing values to `ContentProvider`.
@@ -36,8 +37,8 @@ pub fn get_asset_fetch_status_changed_signal(
 ) -> Signal(Variant)
 
 /// Calls `ContentProvider:ListEncryptedAssets`.
-@external(javascript, "roblox:method_list", "ListEncryptedAssets")
-pub fn list_encrypted_assets(self: Instance(ContentProvider)) -> List(Variant)
+@external(javascript, "roblox:method_array", "ListEncryptedAssets")
+pub fn list_encrypted_assets(self: Instance(ContentProvider)) -> Array(Variant)
 
 /// Calls `ContentProvider:RegisterDefaultEncryptionKey`.
 @external(javascript, "roblox:method", "RegisterDefaultEncryptionKey")
@@ -84,7 +85,7 @@ pub fn unregister_encrypted_asset(
 @external(javascript, "roblox:yield_method", "PreloadAsync")
 pub fn preload_async(
   self: Instance(ContentProvider),
-  content_id_list content_id_list: List(Variant),
+  content_id_list content_id_list: Array(Variant),
   callback_function callback_function: LuauFunction,
   yield yield: Yield,
 ) -> Nil

@@ -1,6 +1,6 @@
 import gleam/option.{type Option}
 import roblox/types.{
-  type CFrame, type ClassToken, type Instance, type RotationCurve,
+  type Array, type CFrame, type ClassToken, type Instance, type RotationCurve,
   type RotationCurveKey, type Variant,
 }
 
@@ -25,15 +25,15 @@ pub fn get_key_at_index(
 ) -> RotationCurveKey
 
 /// Calls `RotationCurve:GetKeyIndicesAtTime`.
-@external(javascript, "roblox:method_list", "GetKeyIndicesAtTime")
+@external(javascript, "roblox:method_array", "GetKeyIndicesAtTime")
 pub fn get_key_indices_at_time(
   self: Instance(RotationCurve),
   time time: Float,
-) -> List(Variant)
+) -> Array(Variant)
 
 /// Calls `RotationCurve:GetKeys`.
-@external(javascript, "roblox:method_list", "GetKeys")
-pub fn get_keys(self: Instance(RotationCurve)) -> List(Variant)
+@external(javascript, "roblox:method_array", "GetKeys")
+pub fn get_keys(self: Instance(RotationCurve)) -> Array(Variant)
 
 /// Calls `RotationCurve:GetValueAtTime`.
 @external(javascript, "roblox:method_option", "GetValueAtTime")
@@ -43,11 +43,11 @@ pub fn get_value_at_time(
 ) -> Option(CFrame)
 
 /// Calls `RotationCurve:InsertKey`.
-@external(javascript, "roblox:method_list", "InsertKey")
+@external(javascript, "roblox:method_array", "InsertKey")
 pub fn insert_key(
   self: Instance(RotationCurve),
   key key: RotationCurveKey,
-) -> List(Variant)
+) -> Array(Variant)
 
 /// Calls `RotationCurve:RemoveKeyAtIndex`.
 @external(javascript, "roblox:method", "RemoveKeyAtIndex")
@@ -59,4 +59,4 @@ pub fn remove_key_at_index(
 
 /// Calls `RotationCurve:SetKeys`.
 @external(javascript, "roblox:method", "SetKeys")
-pub fn set_keys(self: Instance(RotationCurve), keys keys: List(Variant)) -> Int
+pub fn set_keys(self: Instance(RotationCurve), keys keys: Array(Variant)) -> Int

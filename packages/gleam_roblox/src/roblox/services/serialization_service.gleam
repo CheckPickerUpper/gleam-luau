@@ -1,7 +1,7 @@
 import roblox/enums/serialization_format
 import roblox/types.{
-  type ClassToken, type Instance, type LuauBuffer, type SerializationService,
-  type Unknown, type Variant, type Yield,
+  type Array, type ClassToken, type Instance, type LuauBuffer,
+  type SerializationService, type Unknown, type Variant, type Yield,
 }
 
 /// Class token for narrowing values to `SerializationService`.
@@ -30,17 +30,17 @@ pub fn serialize_value(
 ) -> LuauBuffer
 
 /// Calls `SerializationService:DeserializeInstancesAsync`.
-@external(javascript, "roblox:yield_method_list", "DeserializeInstancesAsync")
+@external(javascript, "roblox:yield_method_array", "DeserializeInstancesAsync")
 pub fn deserialize_instances_async(
   self: Instance(SerializationService),
   buffer buffer: LuauBuffer,
   yield yield: Yield,
-) -> List(Instance(Unknown))
+) -> Array(Instance(Unknown))
 
 /// Calls `SerializationService:SerializeInstancesAsync`.
 @external(javascript, "roblox:yield_method", "SerializeInstancesAsync")
 pub fn serialize_instances_async(
   self: Instance(SerializationService),
-  input_instances input_instances: List(Instance(sub_1)),
+  input_instances input_instances: Array(Instance(sub_1)),
   yield yield: Yield,
 ) -> LuauBuffer

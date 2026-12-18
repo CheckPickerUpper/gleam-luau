@@ -47,8 +47,16 @@ own parameter bindings so callbacks keep the values they capture.
 
 ## Matching custom types
 
-Custom type constructors emit a tagged value with the selected variant and
-its fields. The emitted `case` reads the tag before binding those fields.
+A custom type value is a Luau table. Its `Variant` key holds the variant's
+name as a string, such as `"Cooldown"`, and each labelled field sits under
+its label. An unlabelled field has no name in Gleam, so it sits at its
+one-based position among the variant's fields, as `Some(x)` keeps `x` at
+`[1]`. `Cooldown(seconds: 2.5, label: "recovering")` becomes
+`{ Variant = "Cooldown", seconds = 2.5, label = "recovering" }`. Every Gleam
+label starts with a lowercase letter, so no label can be `Variant`, and a
+numbered key can never equal a label. The emitted `case` compares `Variant`
+with the variant's name before binding those fields, so reordering a type's
+variants does not change what a value means.
 When Gleam proves a `let` record pattern always matches, the emitted code
 evaluates the right-hand side once and binds the fields directly.
 Gleam's `Bool` and `Nil` use Luau primitives. An optional value with a `Nil`
@@ -145,9 +153,43 @@ For a loader that takes ModuleScript instances, pass
 `compile_modules_with_require_style` or `compile_project_with_require_style`.
 Gleam imports use the same common output root. For native bindings, `./`
 starts at `script.Parent`, `../` moves up one more level, `@self/` starts at
-`script` and `@game/` starts at `game`. Each child name uses
-`FindFirstChild`, so `./Inventory` emits
-`require(script.Parent:FindFirstChild("Inventory"))`.
+`script` and `@game/` starts at `game`. Each child name waits up to 10
+seconds with `WaitForChild`, because on a client the module can run before the
+modules it requires have replicated. A child still missing after 10 seconds
+stops the `require` with an error naming the whole path and that child, so
+`./Inventory` emits:
+
+```luau
+require(script.Parent:WaitForChild("Inventory", 10) or error("gleam-luau: script.Parent/Inventory is missing Inventory after 10 seconds"))
+```
+
+## What the build checks in runtime Luau files
+
+The build reads every `require` in the `.luau` files it copies from runtime
+folders and follows each one to the module it names. A `require` it cannot
+follow stops the build with the line and the reason. That includes a path
+held in a variable, built from strings, or looked up with a key only known
+when the module runs, and code that reaches the module loader through
+`getfenv`, `setfenv`, `loadstring` or `debug`. Write the path inline, as
+`require("./Signal")` or `require(script.Parent:FindFirstChild("Signal"))`.
+
+A `require` that leads outside the output folder builds with a warning,
+because the build cannot see whether the module exists. That covers a path
+that climbs above the output folder, a `game:GetService(...)` path, and an
+`@alias` path.
+
+The paths only hold if the instances they pass through stay where Rojo put
+them. The build refuses code that renames, moves or removes instances on a
+chain written directly from `script`, `game`, `workspace` or `stats()`: setting
+`Parent` or `Name`, calling `Destroy`, `Remove`, `ClearAllChildren` or
+`BreakJoints`, handing an instance to the Debris service, and the `Humanoid`
+and `Player` methods that move or remove instances. Copies made with
+`:Clone()` and instances made with `Instance.new` may be changed freely.
+
+The build reads each chain as written and does not follow values copied into
+variables, loop variables, function arguments or tables. A file that writes
+`local w = workspace` and then calls `w:Destroy()` still builds. roblox-ts
+does not check moves or removals at all.
 
 ## Shared runtime and register limits
 
@@ -159,16 +201,16 @@ helpers that module uses.
 
 To keep generated Luau within Luau's per-function limits of 200 local variables
 and 255 registers, the emitter tracks active locals per function frame and
-outlines any `case` expression or branch that would exceed safe headroom into
-an inner function while keeping normal functions inline and self-tail-recursive
-loops in their `while true do` frame.
+outlines any `case` expression or branch that would exceed safe headroom into a
+module-level helper in `gleam_outlined` while keeping normal functions inline
+and self-tail-recursive loops in their `while true do` frame.
 
 ## Dependencies
 
-The Rust compiler is pinned in `rust-toolchain.toml`. Cargo pins `gleam-core`
-and `src-span` to the same official Gleam release tag. Gleam's package
-compiler orders imports and type-checks in JavaScript mode. The Luau backend
-emits code from the checked syntax trees.
+The Rust compiler is pinned in `rust-toolchain.toml`. Cargo pins `gleam-core`,
+`gleam-format`, and `src-span` to the same official Gleam release tag. Gleam's
+package compiler orders imports and type-checks in JavaScript mode. The Luau
+backend emits code from the checked syntax trees.
 
 Use Gleam's package commands for Hex dependencies and Rojo for Studio
 synchronization. Keep those responsibilities with the existing tools.
@@ -180,7 +222,7 @@ Run Rust verification from the repository root:
 ```sh
 cargo clippy --workspace --all-targets --all-features
 cargo fmt --check
-cargo test --locked --test compile_module
+cargo test --locked --test compiler
 ```
 
 Run Gleam commands from `packages/gleam_roblox/`:
@@ -356,8 +398,10 @@ Gleam modules through their generated `.d.ts` declarations. The Gleam module
 exports a constant, a custom type (`PlayerStatus`), `Option`, `Result`, `List`,
 tuples, `BitArray` encoding and decoding, and `gleam_roblox` math and `Part`
 mutations. The TypeScript consumer in `ts/src/consumer.ts` narrows variants on
-`gleam_tag` with exhaustive `switch` statements, walks `GleamList`, and passes
-live Roblox `Part` and `Vector3` values into Gleam.
+their `Variant` name with exhaustive `switch` statements, reads labelled fields
+by label (`status.score`) and the unlabelled payload of `Option` and `Result`
+at `[1]`, walks `GleamList`, and passes live Roblox `Part` and `Vector3` values
+into Gleam.
 
 From `examples/rbxts_interop/`, run the pure Gleam test suite in the embedded
 Luau VM:

@@ -1,5 +1,5 @@
 import roblox/types.{
-  type AudioFlanger, type ClassToken, type Connection, type Instance,
+  type Array, type AudioFlanger, type ClassToken, type Connection, type Instance,
   type Unknown, type Variant, type Wire, type Yield,
 }
 
@@ -45,19 +45,19 @@ pub fn rate(self: Instance(AudioFlanger)) -> Float
 pub fn set_rate(self: Instance(AudioFlanger), value value: Float) -> Nil
 
 /// Calls `AudioFlanger:GetConnectedWires`.
-@external(javascript, "roblox:method_list", "GetConnectedWires")
+@external(javascript, "roblox:method_array", "GetConnectedWires")
 pub fn get_connected_wires(
   self: Instance(AudioFlanger),
   pin pin: String,
-) -> List(Instance(Unknown))
+) -> Array(Instance(Unknown))
 
 /// Calls `AudioFlanger:GetInputPins`.
-@external(javascript, "roblox:method_list", "GetInputPins")
-pub fn get_input_pins(self: Instance(AudioFlanger)) -> List(Variant)
+@external(javascript, "roblox:method_array", "GetInputPins")
+pub fn get_input_pins(self: Instance(AudioFlanger)) -> Array(Variant)
 
 /// Calls `AudioFlanger:GetOutputPins`.
-@external(javascript, "roblox:method_list", "GetOutputPins")
-pub fn get_output_pins(self: Instance(AudioFlanger)) -> List(Variant)
+@external(javascript, "roblox:method_array", "GetOutputPins")
+pub fn get_output_pins(self: Instance(AudioFlanger)) -> Array(Variant)
 
 /// Connects to the `AudioFlanger.WiringChanged` event.
 @external(javascript, "roblox:event_connect", "WiringChanged")

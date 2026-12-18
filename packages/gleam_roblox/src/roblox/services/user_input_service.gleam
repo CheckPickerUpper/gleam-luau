@@ -7,10 +7,10 @@ import roblox/enums/swipe_direction
 import roblox/enums/user_input_state
 import roblox/enums/user_input_type
 import roblox/types.{
-  type CFrame, type ClassToken, type Connection, type Content, type ContentId,
-  type GuiBase2d, type GuiObject, type InputObject, type Instance, type Object,
-  type TextBox, type Unknown, type UserInputService, type Variant, type Vector2,
-  type Yield,
+  type Array, type CFrame, type ClassToken, type Connection, type Content,
+  type ContentId, type GuiBase2d, type GuiObject, type InputObject,
+  type Instance, type Object, type TextBox, type Unknown, type UserInputService,
+  type Variant, type Vector2, type Yield,
 }
 
 /// Class token for narrowing values to `UserInputService`.
@@ -141,8 +141,10 @@ pub fn gamepad_supports(
 ) -> Bool
 
 /// Calls `UserInputService:GetConnectedGamepads`.
-@external(javascript, "roblox:method_list", "GetConnectedGamepads")
-pub fn get_connected_gamepads(self: Instance(UserInputService)) -> List(Variant)
+@external(javascript, "roblox:method_array", "GetConnectedGamepads")
+pub fn get_connected_gamepads(
+  self: Instance(UserInputService),
+) -> Array(Variant)
 
 /// Calls `UserInputService:GetDeviceAcceleration`.
 @external(javascript, "roblox:method_option", "GetDeviceAcceleration")
@@ -174,11 +176,11 @@ pub fn get_gamepad_connected(
 ) -> Bool
 
 /// Calls `UserInputService:GetGamepadState`.
-@external(javascript, "roblox:method_list", "GetGamepadState")
+@external(javascript, "roblox:method_array", "GetGamepadState")
 pub fn get_gamepad_state(
   self: Instance(UserInputService),
   gamepad_num gamepad_num: user_input_type.UserInputType,
-) -> List(Instance(Unknown))
+) -> Array(Instance(Unknown))
 
 /// Calls `UserInputService:GetImageForKeyCode`.
 @external(javascript, "roblox:method", "GetImageForKeyCode")
@@ -188,10 +190,10 @@ pub fn get_image_for_key_code(
 ) -> ContentId
 
 /// Calls `UserInputService:GetKeysPressed`.
-@external(javascript, "roblox:method_list", "GetKeysPressed")
+@external(javascript, "roblox:method_array", "GetKeysPressed")
 pub fn get_keys_pressed(
   self: Instance(UserInputService),
-) -> List(Instance(Unknown))
+) -> Array(Instance(Unknown))
 
 /// Calls `UserInputService:GetLastInputType`.
 @external(javascript, "roblox:method", "GetLastInputType")
@@ -200,10 +202,10 @@ pub fn get_last_input_type(
 ) -> user_input_type.UserInputType
 
 /// Calls `UserInputService:GetMouseButtonsPressed`.
-@external(javascript, "roblox:method_list", "GetMouseButtonsPressed")
+@external(javascript, "roblox:method_array", "GetMouseButtonsPressed")
 pub fn get_mouse_buttons_pressed(
   self: Instance(UserInputService),
-) -> List(Instance(Unknown))
+) -> Array(Instance(Unknown))
 
 /// Calls `UserInputService:GetMouseDelta`.
 @external(javascript, "roblox:method", "GetMouseDelta")
@@ -214,10 +216,10 @@ pub fn get_mouse_delta(self: Instance(UserInputService)) -> Vector2
 pub fn get_mouse_location(self: Instance(UserInputService)) -> Vector2
 
 /// Calls `UserInputService:GetNavigationGamepads`.
-@external(javascript, "roblox:method_list", "GetNavigationGamepads")
+@external(javascript, "roblox:method_array", "GetNavigationGamepads")
 pub fn get_navigation_gamepads(
   self: Instance(UserInputService),
-) -> List(Variant)
+) -> Array(Variant)
 
 /// Calls `UserInputService:GetStringForKeyCode`.
 @external(javascript, "roblox:method", "GetStringForKeyCode")
@@ -228,11 +230,11 @@ pub fn get_string_for_key_code(
 ) -> String
 
 /// Calls `UserInputService:GetSupportedGamepadKeyCodes`.
-@external(javascript, "roblox:method_list", "GetSupportedGamepadKeyCodes")
+@external(javascript, "roblox:method_array", "GetSupportedGamepadKeyCodes")
 pub fn get_supported_gamepad_key_codes(
   self: Instance(UserInputService),
   gamepad_num gamepad_num: user_input_type.UserInputType,
-) -> List(Variant)
+) -> Array(Variant)
 
 /// Calls `UserInputService:IsGamepadButtonDown`.
 @external(javascript, "roblox:method", "IsGamepadButtonDown")
@@ -591,14 +593,14 @@ pub fn wait_touch_ended(
 @external(javascript, "roblox:event_connect", "TouchLongPress")
 pub fn on_touch_long_press(
   self: Instance(UserInputService),
-  notify: fn(List(Variant), user_input_state.UserInputState, Bool) -> Nil,
+  notify: fn(Array(Variant), user_input_state.UserInputState, Bool) -> Nil,
 ) -> Connection
 
 /// Connects once to the `UserInputService.TouchLongPress` event.
 @external(javascript, "roblox:event_once", "TouchLongPress")
 pub fn once_touch_long_press(
   self: Instance(UserInputService),
-  notify: fn(List(Variant), user_input_state.UserInputState, Bool) -> Nil,
+  notify: fn(Array(Variant), user_input_state.UserInputState, Bool) -> Nil,
 ) -> Connection
 
 /// Yields until `UserInputService.TouchLongPress` fires.
@@ -606,7 +608,7 @@ pub fn once_touch_long_press(
 pub fn wait_touch_long_press(
   self: Instance(UserInputService),
   yield: Yield,
-) -> #(List(Variant), user_input_state.UserInputState, Bool)
+) -> #(Array(Variant), user_input_state.UserInputState, Bool)
 
 /// Connects to the `UserInputService.TouchMoved` event.
 @external(javascript, "roblox:event_connect", "TouchMoved")
@@ -634,7 +636,7 @@ pub fn wait_touch_moved(
 pub fn on_touch_pan(
   self: Instance(UserInputService),
   notify: fn(
-    List(Variant),
+    Array(Variant),
     Vector2,
     Vector2,
     user_input_state.UserInputState,
@@ -647,7 +649,7 @@ pub fn on_touch_pan(
 pub fn once_touch_pan(
   self: Instance(UserInputService),
   notify: fn(
-    List(Variant),
+    Array(Variant),
     Vector2,
     Vector2,
     user_input_state.UserInputState,
@@ -660,22 +662,32 @@ pub fn once_touch_pan(
 pub fn wait_touch_pan(
   self: Instance(UserInputService),
   yield: Yield,
-) -> #(List(Variant), Vector2, Vector2, user_input_state.UserInputState, Bool)
+) -> #(Array(Variant), Vector2, Vector2, user_input_state.UserInputState, Bool)
 
 /// Connects to the `UserInputService.TouchPinch` event.
 @external(javascript, "roblox:event_connect", "TouchPinch")
 pub fn on_touch_pinch(
   self: Instance(UserInputService),
-  notify: fn(List(Variant), Float, Float, user_input_state.UserInputState, Bool) ->
-    Nil,
+  notify: fn(
+    Array(Variant),
+    Float,
+    Float,
+    user_input_state.UserInputState,
+    Bool,
+  ) -> Nil,
 ) -> Connection
 
 /// Connects once to the `UserInputService.TouchPinch` event.
 @external(javascript, "roblox:event_once", "TouchPinch")
 pub fn once_touch_pinch(
   self: Instance(UserInputService),
-  notify: fn(List(Variant), Float, Float, user_input_state.UserInputState, Bool) ->
-    Nil,
+  notify: fn(
+    Array(Variant),
+    Float,
+    Float,
+    user_input_state.UserInputState,
+    Bool,
+  ) -> Nil,
 ) -> Connection
 
 /// Yields until `UserInputService.TouchPinch` fires.
@@ -683,22 +695,32 @@ pub fn once_touch_pinch(
 pub fn wait_touch_pinch(
   self: Instance(UserInputService),
   yield: Yield,
-) -> #(List(Variant), Float, Float, user_input_state.UserInputState, Bool)
+) -> #(Array(Variant), Float, Float, user_input_state.UserInputState, Bool)
 
 /// Connects to the `UserInputService.TouchRotate` event.
 @external(javascript, "roblox:event_connect", "TouchRotate")
 pub fn on_touch_rotate(
   self: Instance(UserInputService),
-  notify: fn(List(Variant), Float, Float, user_input_state.UserInputState, Bool) ->
-    Nil,
+  notify: fn(
+    Array(Variant),
+    Float,
+    Float,
+    user_input_state.UserInputState,
+    Bool,
+  ) -> Nil,
 ) -> Connection
 
 /// Connects once to the `UserInputService.TouchRotate` event.
 @external(javascript, "roblox:event_once", "TouchRotate")
 pub fn once_touch_rotate(
   self: Instance(UserInputService),
-  notify: fn(List(Variant), Float, Float, user_input_state.UserInputState, Bool) ->
-    Nil,
+  notify: fn(
+    Array(Variant),
+    Float,
+    Float,
+    user_input_state.UserInputState,
+    Bool,
+  ) -> Nil,
 ) -> Connection
 
 /// Yields until `UserInputService.TouchRotate` fires.
@@ -706,7 +728,7 @@ pub fn once_touch_rotate(
 pub fn wait_touch_rotate(
   self: Instance(UserInputService),
   yield: Yield,
-) -> #(List(Variant), Float, Float, user_input_state.UserInputState, Bool)
+) -> #(Array(Variant), Float, Float, user_input_state.UserInputState, Bool)
 
 /// Connects to the `UserInputService.TouchStarted` event.
 @external(javascript, "roblox:event_connect", "TouchStarted")
@@ -754,14 +776,14 @@ pub fn wait_touch_swipe(
 @external(javascript, "roblox:event_connect", "TouchTap")
 pub fn on_touch_tap(
   self: Instance(UserInputService),
-  notify: fn(List(Variant), Bool) -> Nil,
+  notify: fn(Array(Variant), Bool) -> Nil,
 ) -> Connection
 
 /// Connects once to the `UserInputService.TouchTap` event.
 @external(javascript, "roblox:event_once", "TouchTap")
 pub fn once_touch_tap(
   self: Instance(UserInputService),
-  notify: fn(List(Variant), Bool) -> Nil,
+  notify: fn(Array(Variant), Bool) -> Nil,
 ) -> Connection
 
 /// Yields until `UserInputService.TouchTap` fires.
@@ -769,7 +791,7 @@ pub fn once_touch_tap(
 pub fn wait_touch_tap(
   self: Instance(UserInputService),
   yield: Yield,
-) -> #(List(Variant), Bool)
+) -> #(Array(Variant), Bool)
 
 /// Connects to the `UserInputService.TouchTapInWorld` event.
 @external(javascript, "roblox:event_connect", "TouchTapInWorld")

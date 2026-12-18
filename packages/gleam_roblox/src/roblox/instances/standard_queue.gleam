@@ -1,5 +1,5 @@
 import roblox/types.{
-  type ClassToken, type Connection, type Instance, type LuauFunction,
+  type Array, type ClassToken, type Connection, type Instance, type LuauFunction,
   type StandardQueue, type Variant, type Yield,
 }
 
@@ -13,7 +13,7 @@ pub fn class() -> ClassToken(Instance(StandardQueue)) {
 pub fn batch_commit_async(
   self: Instance(StandardQueue),
   group group: String,
-  message_ids message_ids: List(Variant),
+  message_ids message_ids: Array(Variant),
   yield yield: Yield,
 ) -> Nil
 

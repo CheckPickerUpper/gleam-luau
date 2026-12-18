@@ -1,7 +1,7 @@
 import roblox/enums/animation_node_type
 import roblox/types.{
-  type AnimationNodeDefinition, type ClassToken, type Connection, type Instance,
-  type Variant, type Yield,
+  type AnimationNodeDefinition, type Array, type ClassToken, type Connection,
+  type Instance, type Variant, type Yield,
 }
 
 /// Class token for narrowing values to `AnimationNodeDefinition`.
@@ -45,10 +45,10 @@ pub fn add_input_pin(
 ) -> Nil
 
 /// Calls `AnimationNodeDefinition:GetOrderedInputPinNames`.
-@external(javascript, "roblox:method_list", "GetOrderedInputPinNames")
+@external(javascript, "roblox:method_array", "GetOrderedInputPinNames")
 pub fn get_ordered_input_pin_names(
   self: Instance(AnimationNodeDefinition),
-) -> List(Variant)
+) -> Array(Variant)
 
 /// Calls `AnimationNodeDefinition:RemoveInputPin`.
 @external(javascript, "roblox:method", "RemoveInputPin")
@@ -61,7 +61,7 @@ pub fn remove_input_pin(
 @external(javascript, "roblox:method", "SetOrderedInputPinNames")
 pub fn set_ordered_input_pin_names(
   self: Instance(AnimationNodeDefinition),
-  pins pins: List(Variant),
+  pins pins: Array(Variant),
 ) -> Nil
 
 /// Connects to the `AnimationNodeDefinition.InputPinsChanged` event.

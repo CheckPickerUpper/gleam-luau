@@ -1,5 +1,5 @@
 import roblox/types.{
-  type AudioReverb, type ClassToken, type Connection, type Instance,
+  type Array, type AudioReverb, type ClassToken, type Connection, type Instance,
   type Unknown, type Variant, type Wire, type Yield,
 }
 
@@ -135,19 +135,19 @@ pub fn wet_level(self: Instance(AudioReverb)) -> Float
 pub fn set_wet_level(self: Instance(AudioReverb), value value: Float) -> Nil
 
 /// Calls `AudioReverb:GetConnectedWires`.
-@external(javascript, "roblox:method_list", "GetConnectedWires")
+@external(javascript, "roblox:method_array", "GetConnectedWires")
 pub fn get_connected_wires(
   self: Instance(AudioReverb),
   pin pin: String,
-) -> List(Instance(Unknown))
+) -> Array(Instance(Unknown))
 
 /// Calls `AudioReverb:GetInputPins`.
-@external(javascript, "roblox:method_list", "GetInputPins")
-pub fn get_input_pins(self: Instance(AudioReverb)) -> List(Variant)
+@external(javascript, "roblox:method_array", "GetInputPins")
+pub fn get_input_pins(self: Instance(AudioReverb)) -> Array(Variant)
 
 /// Calls `AudioReverb:GetOutputPins`.
-@external(javascript, "roblox:method_list", "GetOutputPins")
-pub fn get_output_pins(self: Instance(AudioReverb)) -> List(Variant)
+@external(javascript, "roblox:method_array", "GetOutputPins")
+pub fn get_output_pins(self: Instance(AudioReverb)) -> Array(Variant)
 
 /// Connects to the `AudioReverb.WiringChanged` event.
 @external(javascript, "roblox:event_connect", "WiringChanged")

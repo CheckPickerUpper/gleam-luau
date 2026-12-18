@@ -72,16 +72,16 @@ local function gleam_bit_array_equals(left, right)
     return true
 end
 
-local gleam_bit_array_meta = {
+local gleam_bit_array_meta = table.freeze({
     __gleam_kind = "bit_array",
     __eq = gleam_bit_array_equals,
-}
+})
 
-local gleam_bit_array_empty = setmetatable({
+local gleam_bit_array_empty = table.freeze(setmetatable({
     buf = buffer.create(0),
     bit_size = 0,
     bit_offset = 0,
-}, gleam_bit_array_meta)
+}, gleam_bit_array_meta))
 
 local function gleam_bit_array_from_bytes(bytes)
     local len = #bytes
@@ -451,46 +451,45 @@ local function gleam_bit_array_codepoint_utf32(cp, is_big_endian)
     return setmetatable({ buf = buf, bit_size = 32, bit_offset = 0 }, gleam_bit_array_meta)
 end
 
-local function gleam_bit_array_slice(bits, start_bit, end_bit)
-    if end_bit == nil then
-        end_bit = bits.bit_size
+local function gleam_bit_array_slice(bits, start_bit, bit_size)
+    if bit_size == nil then
+        bit_size = bits.bit_size - start_bit
     end
-    if start_bit < 0 or start_bit > bits.bit_size or end_bit < start_bit or end_bit > bits.bit_size then
+    if start_bit < 0 or bit_size < 0 or start_bit + bit_size > bits.bit_size then
         error(
             "Invalid bit array slice: start = "
                 .. tostring(start_bit)
-                .. ", end = "
-                .. tostring(end_bit)
+                .. ", size = "
+                .. tostring(bit_size)
                 .. ", bit size = "
                 .. tostring(bits.bit_size),
             0
         )
     end
-    if start_bit == end_bit then
+    if bit_size == 0 then
         return gleam_bit_array_empty
     end
-    if start_bit == 0 and end_bit == bits.bit_size then
+    if start_bit == 0 and bit_size == bits.bit_size then
         return bits
     end
     return setmetatable({
         buf = bits.buf,
-        bit_size = end_bit - start_bit,
+        bit_size = bit_size,
         bit_offset = bits.bit_offset + start_bit,
     }, gleam_bit_array_meta)
 end
 
-local function gleam_bit_array_slice_to_int(bits, start_bit, end_bit, is_big_endian, is_signed)
-    if start_bit == end_bit then
+local function gleam_bit_array_slice_to_int(bits, start_bit, bit_size, is_big_endian, is_signed)
+    if bit_size <= 0 then
         return 0
     end
-    local size = end_bit - start_bit
     local abs_start = bits.bit_offset + start_bit
     local byte_start = math.floor(abs_start / 8)
     local bit_off = abs_start % 8
     local buf = bits.buf
     local buf_len = buffer.len(buf)
-    local whole_bytes = math.floor(size / 8)
-    local trailing = size % 8
+    local whole_bytes = math.floor(bit_size / 8)
+    local trailing = bit_size % 8
 
     if is_big_endian then
         local first_byte = gleam_bit_array_logical_byte(buf, buf_len, byte_start, bit_off, 0)
@@ -546,20 +545,19 @@ local function gleam_bit_array_slice_to_int(bits, start_bit, end_bit, is_big_end
     return value
 end
 
-local function gleam_bit_array_slice_to_float(bits, start_bit, end_bit, is_big_endian)
-    local size = end_bit - start_bit
+local function gleam_bit_array_slice_to_float(bits, start_bit, bit_size, is_big_endian)
     local abs_start = bits.bit_offset + start_bit
     local byte_start = math.floor(abs_start / 8)
     local bit_off = abs_start % 8
     local buf = bits.buf
     local buf_len = buffer.len(buf)
 
-    if size == 16 then
+    if bit_size == 16 then
         local b0 = gleam_bit_array_logical_byte(buf, buf_len, byte_start, bit_off, 0)
         local b1 = gleam_bit_array_logical_byte(buf, buf_len, byte_start, bit_off, 1)
         local u16 = if is_big_endian then (b0 * 256 + b1) else (b1 * 256 + b0)
         return gleam_bit_array_fp16_to_number(u16)
-    elseif size == 32 then
+    elseif bit_size == 32 then
         if not is_big_endian and bit_off == 0 then
             return buffer.readf32(buf, byte_start)
         end
@@ -569,7 +567,7 @@ local function gleam_bit_array_slice_to_float(bits, start_bit, end_bit, is_big_e
             buffer.writeu8(tmp, dst, gleam_bit_array_logical_byte(buf, buf_len, byte_start, bit_off, i))
         end
         return buffer.readf32(tmp, 0)
-    elseif size == 64 then
+    elseif bit_size == 64 then
         if not is_big_endian and bit_off == 0 then
             return buffer.readf64(buf, byte_start)
         end
@@ -580,7 +578,7 @@ local function gleam_bit_array_slice_to_float(bits, start_bit, end_bit, is_big_e
         end
         return buffer.readf64(tmp, 0)
     end
-    error("Sized floats must be 16-bit, 32-bit or 64-bit, got size of " .. tostring(size) .. " bits", 0)
+    error("Sized floats must be 16-bit, 32-bit or 64-bit, got size of " .. tostring(bit_size) .. " bits", 0)
 end
 
 local function gleam_bit_array_matches_bytes(bits, start_bit, expected)

@@ -1,6 +1,6 @@
 import roblox/enums/audio_filter_type
 import roblox/types.{
-  type AudioFilter, type ClassToken, type Connection, type Instance,
+  type Array, type AudioFilter, type ClassToken, type Connection, type Instance,
   type Unknown, type Variant, type Wire, type Yield,
 }
 
@@ -59,11 +59,11 @@ pub fn q(self: Instance(AudioFilter)) -> Float
 pub fn set_q(self: Instance(AudioFilter), value value: Float) -> Nil
 
 /// Calls `AudioFilter:GetConnectedWires`.
-@external(javascript, "roblox:method_list", "GetConnectedWires")
+@external(javascript, "roblox:method_array", "GetConnectedWires")
 pub fn get_connected_wires(
   self: Instance(AudioFilter),
   pin pin: String,
-) -> List(Instance(Unknown))
+) -> Array(Instance(Unknown))
 
 /// Calls `AudioFilter:GetGainAt`.
 @external(javascript, "roblox:method", "GetGainAt")
@@ -73,12 +73,12 @@ pub fn get_gain_at(
 ) -> Float
 
 /// Calls `AudioFilter:GetInputPins`.
-@external(javascript, "roblox:method_list", "GetInputPins")
-pub fn get_input_pins(self: Instance(AudioFilter)) -> List(Variant)
+@external(javascript, "roblox:method_array", "GetInputPins")
+pub fn get_input_pins(self: Instance(AudioFilter)) -> Array(Variant)
 
 /// Calls `AudioFilter:GetOutputPins`.
-@external(javascript, "roblox:method_list", "GetOutputPins")
-pub fn get_output_pins(self: Instance(AudioFilter)) -> List(Variant)
+@external(javascript, "roblox:method_array", "GetOutputPins")
+pub fn get_output_pins(self: Instance(AudioFilter)) -> Array(Variant)
 
 /// Connects to the `AudioFilter.WiringChanged` event.
 @external(javascript, "roblox:event_connect", "WiringChanged")

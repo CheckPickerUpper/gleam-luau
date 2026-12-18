@@ -1,6 +1,6 @@
 import gleam/option.{type Option}
 import roblox/types.{
-  type AudioPlayer, type ClassToken, type Connection, type Content,
+  type Array, type AudioPlayer, type ClassToken, type Connection, type Content,
   type ContentId, type Instance, type NumberRange, type Unknown, type Variant,
   type Wire, type Yield,
 }
@@ -126,19 +126,19 @@ pub fn cancel(
 ) -> Bool
 
 /// Calls `AudioPlayer:GetConnectedWires`.
-@external(javascript, "roblox:method_list", "GetConnectedWires")
+@external(javascript, "roblox:method_array", "GetConnectedWires")
 pub fn get_connected_wires(
   self: Instance(AudioPlayer),
   pin pin: String,
-) -> List(Instance(Unknown))
+) -> Array(Instance(Unknown))
 
 /// Calls `AudioPlayer:GetInputPins`.
-@external(javascript, "roblox:method_list", "GetInputPins")
-pub fn get_input_pins(self: Instance(AudioPlayer)) -> List(Variant)
+@external(javascript, "roblox:method_array", "GetInputPins")
+pub fn get_input_pins(self: Instance(AudioPlayer)) -> Array(Variant)
 
 /// Calls `AudioPlayer:GetOutputPins`.
-@external(javascript, "roblox:method_list", "GetOutputPins")
-pub fn get_output_pins(self: Instance(AudioPlayer)) -> List(Variant)
+@external(javascript, "roblox:method_array", "GetOutputPins")
+pub fn get_output_pins(self: Instance(AudioPlayer)) -> Array(Variant)
 
 /// Calls `AudioPlayer:Play`.
 @external(javascript, "roblox:method_option", "Play")
@@ -155,13 +155,13 @@ pub fn stop(
 ) -> Option(Int)
 
 /// Calls `AudioPlayer:GetWaveformAsync`.
-@external(javascript, "roblox:yield_method_list", "GetWaveformAsync")
+@external(javascript, "roblox:yield_method_array", "GetWaveformAsync")
 pub fn get_waveform_async(
   self: Instance(AudioPlayer),
   time_range time_range: NumberRange,
   samples samples: Int,
   yield yield: Yield,
-) -> List(Variant)
+) -> Array(Variant)
 
 /// Connects to the `AudioPlayer.Ended` event.
 @external(javascript, "roblox:event_connect", "Ended")

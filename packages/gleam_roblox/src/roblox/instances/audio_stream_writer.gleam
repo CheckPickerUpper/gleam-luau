@@ -2,8 +2,8 @@ import roblox/enums/audio_channel_layout
 import roblox/enums/audio_sample_format
 import roblox/enums/audio_window_size
 import roblox/types.{
-  type AudioStreamWriter, type ClassToken, type Connection, type Instance,
-  type Unknown, type Variant, type Wire, type Yield,
+  type Array, type AudioStreamWriter, type ClassToken, type Connection,
+  type Instance, type Unknown, type Variant, type Wire, type Yield,
 }
 
 /// Class token for narrowing values to `AudioStreamWriter`.
@@ -52,19 +52,19 @@ pub fn set_window_size(
 ) -> Nil
 
 /// Calls `AudioStreamWriter:GetConnectedWires`.
-@external(javascript, "roblox:method_list", "GetConnectedWires")
+@external(javascript, "roblox:method_array", "GetConnectedWires")
 pub fn get_connected_wires(
   self: Instance(AudioStreamWriter),
   pin pin: String,
-) -> List(Instance(Unknown))
+) -> Array(Instance(Unknown))
 
 /// Calls `AudioStreamWriter:GetInputPins`.
-@external(javascript, "roblox:method_list", "GetInputPins")
-pub fn get_input_pins(self: Instance(AudioStreamWriter)) -> List(Variant)
+@external(javascript, "roblox:method_array", "GetInputPins")
+pub fn get_input_pins(self: Instance(AudioStreamWriter)) -> Array(Variant)
 
 /// Calls `AudioStreamWriter:GetOutputPins`.
-@external(javascript, "roblox:method_list", "GetOutputPins")
-pub fn get_output_pins(self: Instance(AudioStreamWriter)) -> List(Variant)
+@external(javascript, "roblox:method_array", "GetOutputPins")
+pub fn get_output_pins(self: Instance(AudioStreamWriter)) -> Array(Variant)
 
 /// Calls `AudioStreamWriter:Space`.
 @external(javascript, "roblox:method", "Space")
@@ -74,7 +74,7 @@ pub fn space(self: Instance(AudioStreamWriter)) -> Int
 @external(javascript, "roblox:method", "Write")
 pub fn write(
   self: Instance(AudioStreamWriter),
-  audio_buffer audio_buffer: List(Variant),
+  audio_buffer audio_buffer: Array(Variant),
 ) -> Int
 
 /// Connects to the `AudioStreamWriter.WiringChanged` event.

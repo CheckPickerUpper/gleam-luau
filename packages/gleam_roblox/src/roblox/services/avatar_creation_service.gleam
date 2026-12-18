@@ -5,9 +5,10 @@ import roblox/enums/body_part
 import roblox/enums/moderation_status
 import roblox/enums/outfit_type
 import roblox/types.{
-  type AvatarCreationService, type ClassToken, type Color3, type Connection,
-  type EditableImage, type HumanoidDescription, type Instance, type LuauFunction,
-  type Model, type PVInstance, type Player, type Variant, type Yield,
+  type Array, type AvatarCreationService, type ClassToken, type Color3,
+  type Connection, type EditableImage, type HumanoidDescription, type Instance,
+  type LuauFunction, type Model, type PVInstance, type Player, type Variant,
+  type Yield,
 }
 
 /// Class token for narrowing values to `AvatarCreationService`.
@@ -63,12 +64,12 @@ pub fn generate_avatar_async(
 ) -> String
 
 /// Calls `AvatarCreationService:GetBatchTokenDetailsAsync`.
-@external(javascript, "roblox:yield_method_list", "GetBatchTokenDetailsAsync")
+@external(javascript, "roblox:yield_method_array", "GetBatchTokenDetailsAsync")
 pub fn get_batch_token_details_async(
   self: Instance(AvatarCreationService),
-  token_ids token_ids: List(Variant),
+  token_ids token_ids: Array(Variant),
   yield yield: Yield,
-) -> List(Variant)
+) -> Array(Variant)
 
 /// Calls `AvatarCreationService:LoadAvatar2DPreviewAsync`.
 @external(javascript, "roblox:yield_method_option", "LoadAvatar2DPreviewAsync")
@@ -120,7 +121,7 @@ pub fn prompt_create_avatar_async(
 pub fn prompt_create_makeup_async(
   self: Instance(AvatarCreationService),
   player player: Instance(Player),
-  makeup_asset_entries makeup_asset_entries: List(Variant),
+  makeup_asset_entries makeup_asset_entries: Array(Variant),
   thumbnail_head_color thumbnail_head_color: Option(Color3),
   yield yield: Yield,
 ) -> Variant

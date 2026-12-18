@@ -5,12 +5,43 @@
 local BITS = 5
 local MASK = 31
 local MAX_GENERATION = 9007199254740991
+local MAX_HASH_DEPTH = 32
 
-local NIL_SENTINEL: any = {}
-local NO_ELEMENT: any = {}
-local ERROR_NIL = { gleam_tag = 1 }
+local NIL_SENTINEL: any = table.freeze({})
+local NO_ELEMENT: any = table.freeze({})
+local VARIANT_META = table.freeze({ __gleam_kind = "variant" })
+local ERROR_NIL: any = table.freeze(setmetatable({ Variant = "Error" }, VARIANT_META))
 
-local referenceHashes: { [any]: number } = setmetatable({}, { __mode = "k" }) :: any
+local EMPTY_LIST_META = table.freeze({ __gleam_kind = "empty_list" })
+local EMPTY_LIST: any = table.freeze(setmetatable({}, EMPTY_LIST_META))
+
+local TUPLE_METAS: { [number]: any } = {}
+local function makeTuple(len: number, items: { any }): any
+	local mt = TUPLE_METAS[len]
+	if mt == nil then
+		mt = table.freeze({
+			__gleam_kind = "tuple",
+			__gleam_len = len,
+			__len = function(): number
+				return len
+			end,
+		})
+		TUPLE_METAS[len] = mt
+	end
+	return setmetatable(items, mt)
+end
+
+local gleamStructuralEqual = require("./gleam_structural_equal")
+type SeenPairs = { [any]: { [any]: boolean } }
+local readGleamKind = gleamStructuralEqual.readGleamKind
+local isEmptyList = gleamStructuralEqual.isEmptyList
+local isNonEmptyList = gleamStructuralEqual.isNonEmptyList
+local isConsCell = gleamStructuralEqual.isConsCell
+local isProperConsList = gleamStructuralEqual.isProperConsList
+local extractSequence = gleamStructuralEqual.extractSequence
+local structuralEqual = gleamStructuralEqual.structuralEqual
+
+local referenceHashes: { [any]: number } = setmetatable({}, table.freeze({ __mode = "k" })) :: any
 local nextReferenceUid = 0
 local nextGenerationId = 0
 
@@ -48,7 +79,7 @@ local function decodeValue(value: any): any
 end
 
 local function okResult(value: any): any
-	return { gleam_tag = 0, value }
+	return setmetatable({ Variant = "Ok", value }, VARIANT_META)
 end
 
 local function allocateGeneration(): number
@@ -138,27 +169,10 @@ local function hashNumber(n: number): number
 	return hashMerge(bit32.bxor(mixed, lo), expBits)
 end
 
-local getHash: (value: any) -> number
+type HashMemo = { [number]: { [any]: number } }
 
-local function isConsCell(tbl: { [any]: any }): boolean
-	if getmetatable(tbl :: any) ~= nil then
-		return false
-	end
-	local first = rawget(tbl, "first")
-	local rest: any = rawget(tbl, "rest")
-	if first == nil and rest == nil then
-		return false
-	end
-	if rest ~= nil and (type(rest) ~= "table" or getmetatable(rest) ~= nil) then
-		return false
-	end
-	for key in next, tbl do
-		if key ~= "first" and key ~= "rest" then
-			return false
-		end
-	end
-	return true
-end
+local getHash: (value: any, depth: number?, memo: HashMemo?) -> number
+local hashNode: (node: Node, depth: number?, memo: HashMemo?) -> number
 
 local function bitArrayByteAt(buf: buffer, bufLen: number, baseOffset: number, index: number): number
 	local absBit = baseOffset + index * 8
@@ -195,36 +209,131 @@ local function hashBitArray(bits: { buf: buffer, bit_size: number, bit_offset: n
 	return h
 end
 
-local function hashTable(tbl: { [any]: any }): number
+local function hashTable(tbl: { [any]: any }, depth: number?, memo: HashMemo?): number
 	local mt = getmetatable(tbl :: any)
+	local gleamKind: any = nil
 	if mt ~= nil then
-		if (mt :: any).__gleam_kind == "bit_array" then
+		if type(mt) ~= "table" then
+			return 0x4C0C4ED1
+		end
+		gleamKind = rawget(mt, "__gleam_kind")
+		if gleamKind == "empty_list" then
+			return 0x5EED1157
+		end
+		if gleamKind == "bit_array" then
 			return hashBitArray(tbl :: any)
 		end
-		if type((mt :: any).__gleam_hash) == "function" then
-			return (mt :: any).__gleam_hash(tbl)
+		if gleamKind == "utf_codepoint" then
+			return rawget(tbl, "value")
+		end
+		if gleamKind ~= "variant" and gleamKind ~= "dict" and gleamKind ~= "array" and gleamKind ~= "tuple" then
+			if type(rawget(mt, "__gleam_hash")) ~= "function" then
+				return 0x4C0C4ED1
+			end
 		end
 	end
-	if mt == nil and isConsCell(tbl) then
+
+	local currentDepth = depth or 0
+	if currentDepth >= MAX_HASH_DEPTH then
+		return 0xC7C1E001
+	end
+
+	local activeMemo: HashMemo? = memo
+	if currentDepth >= 1 and activeMemo ~= nil then
+		local layer: { [any]: number }? = activeMemo[currentDepth]
+		if layer ~= nil then
+			local cached = layer[tbl]
+			if cached ~= nil then
+				return cached
+			end
+		end
+	end
+
+	local result: number
+	local isSeq, seqLen, seqItems = extractSequence(tbl, mt, gleamKind)
+	if isSeq then
+		local h = bit32.bxor(0xA44A7001, hashNumber(seqLen))
+		if seqItems ~= nil then
+			for i = 1, seqLen do
+				local item = rawget(seqItems, i)
+				if activeMemo == nil and type(item) == "table" then
+					activeMemo = {}
+				end
+				h = bit32.band(h * 31 + getHash(item, currentDepth + 1, activeMemo), 0xFFFFFFFF)
+			end
+		end
+		result = h
+	elseif mt ~= nil then
+		if gleamKind == "dict" then
+			if activeMemo == nil then
+				activeMemo = {}
+			end
+			local dictHash = rawget(mt, "__gleam_hash")
+			if type(dictHash) == "function" then
+				result = dictHash(tbl, currentDepth + 1, activeMemo)
+			else
+				result = hashNode((tbl :: any).root, currentDepth + 1, activeMemo)
+			end
+		elseif gleamKind == "variant" then
+			local h = 0x7A600001
+			for k, v in next, tbl do
+				if activeMemo == nil and (type(k) == "table" or type(v) == "table") then
+					activeMemo = {}
+				end
+				h = bit32.band(
+					h + hashMerge(getHash(v, currentDepth + 1, activeMemo), getHash(k, currentDepth + 1, activeMemo)),
+					0xFFFFFFFF
+				)
+			end
+			result = h
+		else
+			local customHash = rawget(mt, "__gleam_hash")
+			if type(customHash) == "function" then
+				result = customHash(tbl)
+			else
+				result = 0x4C0C4ED1
+			end
+		end
+	elseif isConsCell(tbl) and isProperConsList(tbl) then
 		local h = 0
 		local current: any = tbl
-		while type(current) == "table" and isConsCell(current) do
-			h = bit32.band(h * 31 + getHash(rawget(current, "first")), 0xFFFFFFFF)
+		while not isEmptyList(current) do
+			local elem = rawget(current, "first")
+			if activeMemo == nil and type(elem) == "table" then
+				activeMemo = {}
+			end
+			h = bit32.band(h * 31 + getHash(elem, currentDepth + 1, activeMemo), 0xFFFFFFFF)
 			current = rawget(current, "rest")
 		end
-		if current ~= nil then
-			h = bit32.band(h * 31 + getHash(current), 0xFFFFFFFF)
+		result = h
+	else
+		local h = 0
+		for k, v in next, tbl do
+			if activeMemo == nil and (type(k) == "table" or type(v) == "table") then
+				activeMemo = {}
+			end
+			h = bit32.band(
+				h + hashMerge(getHash(v, currentDepth + 1, activeMemo), getHash(k, currentDepth + 1, activeMemo)),
+				0xFFFFFFFF
+			)
 		end
-		return h
+		result = h
 	end
-	local h = 0
-	for k, v in next, tbl do
-		h = bit32.band(h + hashMerge(getHash(v), getHash(k)), 0xFFFFFFFF)
+
+	if currentDepth >= 1 and activeMemo ~= nil then
+		local layer: { [any]: number }? = activeMemo[currentDepth]
+		if layer == nil then
+			local newLayer: { [any]: number } = {}
+			activeMemo[currentDepth] = newLayer
+			newLayer[tbl] = result
+		else
+			layer[tbl] = result
+		end
 	end
-	return h
+	return result
 end
 
-getHash = function(value: any): number
+getHash = function(value: any, depth: number?, memo: HashMemo?): number
 	if value == nil then
 		return 0x42108422
 	end
@@ -240,77 +349,60 @@ getHash = function(value: any): number
 	elseif kind == "string" then
 		return hashString(value)
 	elseif kind == "table" then
-		return hashTable(value)
+		return hashTable(value, depth, memo)
+	elseif kind == "vector" then
+		local v: any = value
+		return hashMerge(hashMerge(hashNumber(v.x), hashNumber(v.y)), hashNumber(v.z))
+	elseif kind == "userdata" then
+		local mt = getmetatable(value)
+		if mt == nil then
+			return hashByReference(value)
+		end
+		if type(mt) == "table" then
+			local customHash = rawget(mt, "__gleam_hash")
+			if type(customHash) == "function" then
+				return customHash(value)
+			end
+		end
+		local typeName = typeof(value)
+		if typeName == "Instance" or typeName == "EnumItem" then
+			return hashByReference(value)
+		end
+		return hashString(typeName)
 	else
 		return hashByReference(value)
 	end
 end
 
-local function structuralEqual(left: any, right: any): boolean
-	while not rawequal(left, right) do
-		if type(left) ~= "table" or type(right) ~= "table" then
-			return left == right
-		end
-		local mtLeft = getmetatable(left)
-		local mtRight = getmetatable(right)
-		if mtLeft ~= nil or mtRight ~= nil then
-			if
-				mtLeft ~= nil
-				and mtRight ~= nil
-				and (mtLeft :: any).__gleam_kind == "bit_array"
-				and (mtRight :: any).__gleam_kind == "bit_array"
-			then
-				return (mtLeft :: any).__eq(left, right)
-			end
-			return left == right
-		end
-		if rawget(left, "gleam_tag") ~= rawget(right, "gleam_tag") then
-			return false
-		end
-
-		local nextLeft: any = nil
-		local nextRight: any = nil
-		for key, value in next, left do
-			local other = rawget(right, key)
-			if other == nil then
-				return false
-			end
-			if not rawequal(value, other) then
-				if
-					type(value) == "table"
-					and type(other) == "table"
-					and (nextLeft == nil or key == "rest")
-				then
-					if nextLeft ~= nil and not structuralEqual(nextLeft, nextRight) then
-						return false
-					end
-					nextLeft = value
-					nextRight = other
-				elseif not structuralEqual(value, other) then
-					return false
-				end
-			end
-		end
-		for key in next, right do
-			if rawget(left, key) == nil then
-				return false
-			end
-		end
-		left = nextLeft
-		right = nextRight
+local function cloneSeen(seen: SeenPairs?): SeenPairs?
+	if seen == nil then
+		return nil
 	end
-	return true
+	local copy: SeenPairs = {}
+	for leftKey, rightMap in next, seen do
+		copy[leftKey] = table.clone(rightMap)
+	end
+	return copy
 end
 
-local function overflowEntriesEqual(leftData: { any }, rightData: { any }): boolean
+local function overflowEntriesEqual(leftData: { any }, rightData: { any }, seen: SeenPairs?): boolean
 	local len = #leftData
 	for i = 1, len, 2 do
 		local leftKey = decodeValue(leftData[i])
 		local leftVal = decodeValue(leftData[i + 1])
 		local matched = false
 		for j = 1, len, 2 do
-			if structuralEqual(leftKey, decodeValue(rightData[j])) then
-				if not structuralEqual(leftVal, decodeValue(rightData[j + 1])) then
+			local rightKey = decodeValue(rightData[j])
+			local keyMatches: boolean
+			if rawequal(leftKey, rightKey) then
+				keyMatches = true
+			elseif type(leftKey) == "table" and type(rightKey) == "table" then
+				keyMatches = structuralEqual(leftKey, rightKey, cloneSeen(seen))
+			else
+				keyMatches = leftKey == rightKey
+			end
+			if keyMatches then
+				if not structuralEqual(leftVal, decodeValue(rightData[j + 1]), seen) then
 					return false
 				end
 				matched = true
@@ -324,7 +416,7 @@ local function overflowEntriesEqual(leftData: { any }, rightData: { any }): bool
 	return true
 end
 
-local function champNodesEqual(left: Node, right: Node): boolean
+local function champNodesEqual(left: Node, right: Node, seen: SeenPairs?): boolean
 	if rawequal(left, right) then
 		return true
 	end
@@ -338,37 +430,65 @@ local function champNodesEqual(left: Node, right: Node): boolean
 		return false
 	end
 	if left.datamap == 0 and left.nodemap == 0 then
-		return overflowEntriesEqual(leftData, rightData)
+		return overflowEntriesEqual(leftData, rightData, seen)
 	end
 	local edgesStart = len - popcount(left.nodemap)
 	for i = 1, edgesStart, 2 do
 		if
-			not structuralEqual(decodeValue(leftData[i]), decodeValue(rightData[i]))
-			or not structuralEqual(decodeValue(leftData[i + 1]), decodeValue(rightData[i + 1]))
+			not structuralEqual(decodeValue(leftData[i]), decodeValue(rightData[i]), seen)
+			or not structuralEqual(decodeValue(leftData[i + 1]), decodeValue(rightData[i + 1]), seen)
 		then
 			return false
 		end
 	end
 	for i = edgesStart + 1, len do
-		if not champNodesEqual(leftData[i], rightData[i]) then
+		if not champNodesEqual(leftData[i], rightData[i], seen) then
 			return false
 		end
 	end
 	return true
 end
 
-local function hashNode(node: Node): number
+local function dictEqual(left: Dict, right: Dict, seen: SeenPairs?): boolean
+	if rawequal(left, right) then
+		return true
+	end
+	if left.size ~= right.size then
+		return false
+	end
+	if left.size == 0 then
+		return true
+	end
+	local activeSeen: SeenPairs
+	if seen ~= nil then
+		activeSeen = seen
+		local seenLeft: { [any]: boolean }? = activeSeen[left]
+		if seenLeft ~= nil then
+			if seenLeft[right] then
+				return true
+			end
+			seenLeft[right] = true
+		else
+			activeSeen[left] = { [right] = true }
+		end
+	else
+		activeSeen = { [left] = { [right] = true } }
+	end
+	return champNodesEqual(left.root, right.root, activeSeen)
+end
+
+hashNode = function(node: Node, depth: number?, memo: HashMemo?): number
 	local data = node.data
 	local len = #data
 	local edgesStart = len - popcount(node.nodemap)
 	local hash = 0
 	for i = 1, edgesStart, 2 do
-		local keyHash = getHash(decodeValue(data[i]))
-		local valHash = getHash(decodeValue(data[i + 1]))
+		local keyHash = getHash(decodeValue(data[i]), depth, memo)
+		local valHash = getHash(decodeValue(data[i + 1]), depth, memo)
 		hash = bit32.band(hash + hashMerge(valHash, keyHash), 0xFFFFFFFF)
 	end
 	for i = edgesStart + 1, len do
-		hash = bit32.band(hash + hashNode(data[i]), 0xFFFFFFFF)
+		hash = bit32.band(hash + hashNode(data[i], depth, memo), 0xFFFFFFFF)
 	end
 	return hash
 end
@@ -438,10 +558,10 @@ local function copyAndRemovePair(node: Node, generation: number, bit: number, da
 	return copied
 end
 
-local emptyNode: Node = newNode(0, 0, 0, {})
+local emptyNode: Node = table.freeze(newNode(0, 0, 0, table.freeze({})))
 
 local DictMeta: any
-local dictFold: (dict: any, state: any, fun: (any, any, any) -> any) -> any
+local dictFold: (dict: Dict, state: any, fun: (any, any, any) -> any) -> any
 local dictGet: (dict: Dict, key: any) -> any
 local dictSize: (dict: Dict) -> number
 
@@ -724,14 +844,7 @@ local function dictMap(dict: Dict, fun: (any, any) -> any): Dict
 	return newDict(dict.size, root)
 end
 
-dictFold = function(dict: any, state: any, fun: (any, any, any) -> any): any
-	if dict.__gleam_plain_dict_entries ~= nil then
-		for _, entry in dict.__gleam_plain_dict_entries do
-			state = fun(state, entry.key, entry.value)
-		end
-		return state
-	end
-
+dictFold = function(dict: Dict, state: any, fun: (any, any, any) -> any): any
 	local stack: { Node } = { dict.root }
 	local top = 1
 
@@ -755,29 +868,149 @@ dictFold = function(dict: any, state: any, fun: (any, any, any) -> any): any
 	return state
 end
 
-DictMeta = {
+DictMeta = table.freeze({
 	__gleam_kind = "dict",
 	__gleam_dict_fold = dictFold,
 	__gleam_dict_get = dictGet,
 	__gleam_dict_size = dictSize,
-	__gleam_hash = function(dict: Dict): number
-		return hashNode(dict.root)
+	__gleam_dict_eq = dictEqual,
+	__gleam_hash = function(dict: Dict, depth: number?, memo: HashMemo?): number
+		local activeMemo: HashMemo
+		if memo ~= nil then
+			activeMemo = memo
+		else
+			activeMemo = {}
+		end
+		return hashNode(dict.root, depth, activeMemo)
 	end,
-	__eq = function(left: Dict, right: Dict): boolean
+	__eq = function(left: any, right: any): boolean
 		if rawequal(left, right) then
 			return true
 		end
-		if left.size ~= right.size then
+		if
+			type(left) ~= "table"
+			or type(right) ~= "table"
+			or readGleamKind(getmetatable(left)) ~= "dict"
+			or readGleamKind(getmetatable(right)) ~= "dict"
+		then
 			return false
 		end
-		return champNodesEqual(left.root, right.root)
+		return dictEqual(left :: Dict, right :: Dict, nil)
 	end,
-}
+})
 
-local emptyDict: Dict = newDict(0, emptyNode)
+local emptyDict: Dict = table.freeze(newDict(0, emptyNode))
 
 local function dictMake(): Dict
 	return emptyDict
+end
+
+local function classifyDynamicForDict(data: any): string
+	if data == nil then
+		return "Nil"
+	end
+	local kind = type(data)
+	if kind == "string" then
+		return "String"
+	end
+	if kind == "boolean" then
+		return "Bool"
+	end
+	if kind == "number" then
+		if data == data and data ~= math.huge and data ~= -math.huge and math.floor(data) == data then
+			return "Int"
+		end
+		return "Float"
+	end
+	if kind == "table" then
+		local mt = getmetatable(data)
+		if mt ~= nil then
+			local gleamKind = readGleamKind(mt)
+			if gleamKind == "empty_list" then
+				return "List"
+			elseif gleamKind == "dict" then
+				return "Dict"
+			elseif gleamKind == "bit_array" then
+				return "BitArray"
+			elseif gleamKind == "array" or gleamKind == "tuple" then
+				return "Array"
+			elseif gleamKind == "utf_codepoint" then
+				return "UtfCodepoint"
+			elseif gleamKind == "variant" then
+				return "CustomType"
+			end
+			return "Table"
+		end
+		if isProperConsList(data) then
+			return "List"
+		end
+		return "Table"
+	end
+	return string.upper(string.sub(kind, 1, 1)) .. string.sub(kind, 2)
+end
+
+local function decodeDictError(data: any): { any }
+	return makeTuple(2, {
+		emptyDict,
+		{
+			first = setmetatable(
+				{ Variant = "DecodeError", expected = "Dict", found = classifyDynamicForDict(data), path = EMPTY_LIST },
+				VARIANT_META
+			),
+			rest = EMPTY_LIST,
+		},
+	})
+end
+
+local function decodeDictV2(data: any, decodeEntry: (Dict, any, any) -> { any }): { any }
+	if type(data) == "table" then
+		local mt = getmetatable(data)
+		if mt ~= nil then
+			if readGleamKind(mt) == "dict" then
+				return dictFold(data, makeTuple(2, { emptyDict, EMPTY_LIST }), function(state: { any }, key: any, value: any): { any }
+					if isNonEmptyList(state[2]) then
+						return state
+					end
+					return decodeEntry(state[1], key, value)
+				end)
+			end
+			return decodeDictError(data)
+		end
+		if isProperConsList(data) then
+			return decodeDictError(data)
+		end
+		local state: Dict = emptyDict
+		for k, v in next, data do
+			local res = decodeEntry(state, k, v)
+			if isNonEmptyList(res[2]) then
+				return res
+			end
+			state = res[1]
+		end
+		return makeTuple(2, { state, EMPTY_LIST })
+	end
+	return decodeDictError(data)
+end
+
+local function decodeDict(data: any): any
+	if type(data) ~= "table" then
+		return ERROR_NIL
+	end
+	local mt = getmetatable(data)
+	if mt ~= nil then
+		if readGleamKind(mt) == "dict" then
+			return okResult(data)
+		end
+		return ERROR_NIL
+	end
+	if isProperConsList(data) then
+		return ERROR_NIL
+	end
+	local transient = dictToTransient(emptyDict)
+	for k, v in next, data do
+		dictDestructiveTransientInsert(k, v, transient)
+	end
+	return okResult(dictFromTransient(transient))
 end
 
 return {
@@ -793,4 +1026,6 @@ return {
 	destructiveTransientInsert = dictDestructiveTransientInsert,
 	destructiveTransientDelete = dictDestructiveTransientDelete,
 	destructiveTransientUpdateWith = dictDestructiveTransientUpdateWith,
+	decode_dict = decodeDictV2,
+	dict = decodeDict,
 }

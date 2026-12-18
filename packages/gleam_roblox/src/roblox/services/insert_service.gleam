@@ -2,7 +2,7 @@ import gleam/option.{type Option}
 import roblox/enums/collision_fidelity
 import roblox/enums/render_fidelity
 import roblox/types.{
-  type BasePart, type ClassToken, type ContentId, type InsertService,
+  type Array, type BasePart, type ClassToken, type ContentId, type InsertService,
   type Instance, type MeshPart, type PVInstance, type TriangleMeshPart,
   type Unknown, type Variant, type Yield,
 }
@@ -27,22 +27,22 @@ pub fn create_mesh_part_async(
 ) -> Option(Instance(PVInstance(BasePart(TriangleMeshPart(MeshPart)))))
 
 /// Calls `InsertService:GetFreeDecalsAsync`.
-@external(javascript, "roblox:yield_method_list", "GetFreeDecalsAsync")
+@external(javascript, "roblox:yield_method_array", "GetFreeDecalsAsync")
 pub fn get_free_decals_async(
   self: Instance(InsertService),
   search_text search_text: String,
   page_num page_num: Int,
   yield yield: Yield,
-) -> List(Variant)
+) -> Array(Variant)
 
 /// Calls `InsertService:GetFreeModelsAsync`.
-@external(javascript, "roblox:yield_method_list", "GetFreeModelsAsync")
+@external(javascript, "roblox:yield_method_array", "GetFreeModelsAsync")
 pub fn get_free_models_async(
   self: Instance(InsertService),
   search_text search_text: String,
   page_num page_num: Int,
   yield yield: Yield,
-) -> List(Variant)
+) -> Array(Variant)
 
 /// Calls `InsertService:GetLatestAssetVersionAsync`.
 @external(javascript, "roblox:yield_method", "GetLatestAssetVersionAsync")

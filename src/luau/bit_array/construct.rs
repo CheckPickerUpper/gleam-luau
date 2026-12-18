@@ -3,18 +3,27 @@ use std::sync::Arc;
 use ecow::EcoString;
 use gleam_core::{
     ast::{
-        BitArraySegment, Constant, Endianness, TypedConstantBitArraySegment, TypedExpr,
-        TypedExprBitArraySegment,
+        BitArraySegment, Constant, Endianness, TypedConstant, TypedConstantBitArraySegment,
+        TypedExpr, TypedExprBitArraySegment,
     },
     exhaustiveness::StringEncoding,
     strings::convert_string_escape_chars,
     type_::Type,
 };
+use src_span::SrcSpan;
 
-use super::{COMPILE_TIME_INT_MAX_BITS, int_to_bytes, luau_bool, quote_bytes, scale_by_unit};
+use super::{
+    COMPILE_TIME_INT_MAX_BITS, endianness_luau_flag, int_to_bytes, quote_bytes, scale_by_unit,
+};
 use crate::{
     CompileModuleError, LuauRefusal,
-    luau::{ModuleEmitter, RuntimeFunction, lower_expression::lower_integer_literal},
+    luau::{
+        lower::{
+            ModuleEmitter, expression::lower_integer_literal,
+            expression_order::bit_array_enclosing_registers,
+        },
+        shared_runtime::RuntimeFunction,
+    },
 };
 
 #[derive(Clone, Copy)]
@@ -22,7 +31,7 @@ enum SegmentKind {
     BitArray,
     Int,
     Float,
-    String(StringEncoding),
+    UtfString(StringEncoding),
     UtfCodepoint(StringEncoding),
 }
 
@@ -36,6 +45,22 @@ enum SegmentSize {
     Default,
     Constant { bits: i128, source: String },
     Dynamic(String),
+}
+
+enum PlannedExprSize {
+    Default,
+    Constant(SegmentSize),
+    Dynamic { unit: u8 },
+}
+
+enum PlannedExprSegment {
+    Folded(LoweredSegment),
+    Dynamic {
+        kind: SegmentKind,
+        size: PlannedExprSize,
+        endianness: Endianness,
+        location: SrcSpan,
+    },
 }
 
 struct DynamicSegment<'a> {
@@ -52,7 +77,14 @@ enum FoldableLiteral<'a> {
         size_bits: Option<i128>,
     },
     Utf8String(&'a EcoString),
-    None,
+    NotFoldable,
+}
+
+#[derive(Clone, Copy)]
+struct IntSegmentLiteral {
+    value: i128,
+    size_bits: i128,
+    endianness: Endianness,
 }
 
 impl<'module> ModuleEmitter<'module, '_> {
@@ -60,77 +92,156 @@ impl<'module> ModuleEmitter<'module, '_> {
         &mut self,
         segments: &'module [TypedExprBitArraySegment],
     ) -> Result<String, CompileModuleError> {
+        let mut planned = Vec::with_capacity(segments.len());
+        let mut expr_refs = Vec::with_capacity(segments.len());
+        for segment in segments {
+            planned.push(self.plan_expr_segment(segment, &mut expr_refs)?);
+        }
         self.runtime_functions.insert(RuntimeFunction::BitArray);
-        let lowered = segments
-            .iter()
-            .map(|segment| self.lower_expr_segment(segment))
-            .collect::<Result<Vec<_>, _>>()?;
+        let enclosing_registers = bit_array_enclosing_registers(segments.len());
+        let lowered_exprs = self.lower_ordered_expressions(&expr_refs, enclosing_registers)?;
+        let lowered = self.finish_planned_expr_segments(planned, expr_refs.len(), lowered_exprs)?;
         Ok(render_bit_array_segments(lowered))
     }
 
     pub(in crate::luau) fn lower_bit_array_constant(
         &mut self,
         segments: &'module [TypedConstantBitArraySegment],
+        mut lower_child: impl FnMut(
+            &mut Self,
+            &'module TypedConstant,
+        ) -> Result<String, CompileModuleError>,
     ) -> Result<String, CompileModuleError> {
         self.runtime_functions.insert(RuntimeFunction::BitArray);
         let lowered = segments
             .iter()
-            .map(|segment| self.lower_constant_segment(segment))
+            .map(|segment| self.lower_constant_segment(segment, &mut lower_child))
             .collect::<Result<Vec<_>, _>>()?;
         Ok(render_bit_array_segments(lowered))
     }
 
-    fn lower_expr_segment(
-        &mut self,
+    fn plan_expr_segment(
+        &self,
         segment: &'module TypedExprBitArraySegment,
-    ) -> Result<LoweredSegment, CompileModuleError> {
-        let kind = classify_segment(segment)
-            .ok_or_else(|| self.refuse(segment.location, LuauRefusal::BitArray))?;
+        expr_refs: &mut Vec<&'module TypedExpr>,
+    ) -> Result<PlannedExprSegment, CompileModuleError> {
+        let Some(kind) = classify_segment(segment) else {
+            return Err(self.refuse(
+                segment.location,
+                LuauRefusal::BitArray {
+                    segment_type: format!("{:?}", segment.type_),
+                },
+            ));
+        };
         let endianness = segment.endianness();
         let unit = segment.unit();
 
         if let Some(folded) =
             try_fold_segment(kind, expr_foldable_literal(segment, unit), endianness)
         {
-            return Ok(folded);
+            return Ok(PlannedExprSegment::Folded(folded));
         }
 
         // Evaluate value before any dynamic size expression to preserve left-to-right order.
-        let value = self.lower_expression(&segment.value)?;
+        expr_refs.push(segment.value.as_ref());
         let size = match segment.size() {
-            None => SegmentSize::Default,
+            None => PlannedExprSize::Default,
+            Some(TypedExpr::Int {
+                int_value,
+                value: spelling,
+                location,
+                type_: _,
+            }) => {
+                let constant = constant_segment_size(int_value, spelling, unit)
+                    .map_err(|reason| self.refuse(*location, reason))?;
+                PlannedExprSize::Constant(constant)
+            }
             Some(size_expr) => {
-                if let TypedExpr::Int {
-                    int_value,
-                    value: spelling,
-                    location,
-                    type_: _,
-                } = size_expr
-                {
-                    constant_segment_size(int_value, spelling, unit)
-                        .map_err(|reason| self.refuse(*location, reason))?
-                } else {
-                    let lowered = self.lower_expression(size_expr)?;
-                    SegmentSize::Dynamic(scale_by_unit(lowered, unit))
-                }
+                expr_refs.push(size_expr);
+                PlannedExprSize::Dynamic { unit }
             }
         };
-        Ok(LoweredSegment::Dynamic(render_dynamic_segment(
-            &DynamicSegment {
-                kind,
-                value: &value,
-                size: &size,
-                endianness,
-            },
-        )))
+        Ok(PlannedExprSegment::Dynamic {
+            kind,
+            size,
+            endianness,
+            location: segment.location,
+        })
+    }
+
+    fn finish_planned_expr_segments(
+        &self,
+        planned: Vec<PlannedExprSegment>,
+        expected_count: usize,
+        lowered_exprs: Vec<String>,
+    ) -> Result<Vec<LoweredSegment>, CompileModuleError> {
+        let actual_count = lowered_exprs.len();
+        let mut expr_iter = lowered_exprs.into_iter();
+        let mut lowered = Vec::with_capacity(planned.len());
+        for segment in planned {
+            match segment {
+                PlannedExprSegment::Folded(folded) => lowered.push(folded),
+                PlannedExprSegment::Dynamic {
+                    kind,
+                    size,
+                    endianness,
+                    location,
+                } => {
+                    let Some(value) = expr_iter.next() else {
+                        return Err(self.refuse(
+                            location,
+                            LuauRefusal::UnexpectedOperandCount {
+                                expected: expected_count,
+                                actual: actual_count,
+                            },
+                        ));
+                    };
+                    let size = match size {
+                        PlannedExprSize::Default => SegmentSize::Default,
+                        PlannedExprSize::Constant(constant) => constant,
+                        PlannedExprSize::Dynamic { unit } => {
+                            let Some(lowered_size) = expr_iter.next() else {
+                                return Err(self.refuse(
+                                    location,
+                                    LuauRefusal::UnexpectedOperandCount {
+                                        expected: expected_count,
+                                        actual: actual_count,
+                                    },
+                                ));
+                            };
+                            SegmentSize::Dynamic(scale_by_unit(lowered_size, unit))
+                        }
+                    };
+                    lowered.push(LoweredSegment::Dynamic(render_dynamic_segment(
+                        &DynamicSegment {
+                            kind,
+                            value: &value,
+                            size: &size,
+                            endianness,
+                        },
+                    )));
+                }
+            }
+        }
+        Ok(lowered)
     }
 
     fn lower_constant_segment(
         &mut self,
         segment: &'module TypedConstantBitArraySegment,
+        lower_child: &mut impl FnMut(
+            &mut Self,
+            &'module TypedConstant,
+        ) -> Result<String, CompileModuleError>,
     ) -> Result<LoweredSegment, CompileModuleError> {
-        let kind = classify_segment(segment)
-            .ok_or_else(|| self.refuse(segment.location, LuauRefusal::BitArray))?;
+        let Some(kind) = classify_segment(segment) else {
+            return Err(self.refuse(
+                segment.location,
+                LuauRefusal::BitArray {
+                    segment_type: format!("{:?}", segment.type_),
+                },
+            ));
+        };
         let endianness = segment.endianness();
         let unit = segment.unit();
 
@@ -140,22 +251,18 @@ impl<'module> ModuleEmitter<'module, '_> {
             return Ok(folded);
         }
 
-        let value = self.lower_constant(&segment.value)?.into_source();
+        let value = lower_child(self, &segment.value)?;
         let size = match segment.size() {
             None => SegmentSize::Default,
+            Some(Constant::Int {
+                int_value,
+                value: spelling,
+                location,
+            }) => constant_segment_size(int_value, spelling, unit)
+                .map_err(|reason| self.refuse(*location, reason))?,
             Some(size_const) => {
-                if let Constant::Int {
-                    int_value,
-                    value: spelling,
-                    location,
-                } = size_const
-                {
-                    constant_segment_size(int_value, spelling, unit)
-                        .map_err(|reason| self.refuse(*location, reason))?
-                } else {
-                    let lowered = self.lower_constant(size_const)?.into_source();
-                    SegmentSize::Dynamic(scale_by_unit(lowered, unit))
-                }
+                let lowered = lower_child(self, size_const)?;
+                SegmentSize::Dynamic(scale_by_unit(lowered, unit))
             }
         };
         Ok(LoweredSegment::Dynamic(render_dynamic_segment(
@@ -202,7 +309,7 @@ fn classify_segment<Value>(segment: &BitArraySegment<Value, Arc<Type>>) -> Optio
         return Some(SegmentKind::BitArray);
     }
     if segment.type_.is_string() {
-        return Some(SegmentKind::String(string_segment_encoding(segment)));
+        return Some(SegmentKind::UtfString(string_segment_encoding(segment)));
     }
     if segment.type_.is_utf_codepoint() {
         return Some(SegmentKind::UtfCodepoint(codepoint_segment_encoding(
@@ -214,15 +321,22 @@ fn classify_segment<Value>(segment: &BitArraySegment<Value, Arc<Type>>) -> Optio
 
 fn expr_foldable_literal(segment: &TypedExprBitArraySegment, unit: u8) -> FoldableLiteral<'_> {
     if let TypedExpr::Int { int_value, .. } = segment.value.as_ref() {
+        let size_bits = expr_constant_size_bits(segment, unit);
+        let Ok(value) = i128::try_from(int_value) else {
+            return FoldableLiteral::Int {
+                value: None,
+                size_bits,
+            };
+        };
         return FoldableLiteral::Int {
-            value: i128::try_from(int_value).ok(),
-            size_bits: expr_constant_size_bits(segment, unit),
+            value: Some(value),
+            size_bits,
         };
     }
     if let TypedExpr::String { value, .. } = segment.value.as_ref() {
         return FoldableLiteral::Utf8String(value);
     }
-    FoldableLiteral::None
+    FoldableLiteral::NotFoldable
 }
 
 fn constant_foldable_literal(
@@ -230,15 +344,22 @@ fn constant_foldable_literal(
     unit: u8,
 ) -> FoldableLiteral<'_> {
     if let Constant::Int { int_value, .. } = segment.value.as_ref() {
+        let size_bits = constant_constant_size_bits(segment, unit);
+        let Ok(value) = i128::try_from(int_value) else {
+            return FoldableLiteral::Int {
+                value: None,
+                size_bits,
+            };
+        };
         return FoldableLiteral::Int {
-            value: i128::try_from(int_value).ok(),
-            size_bits: constant_constant_size_bits(segment, unit),
+            value: Some(value),
+            size_bits,
         };
     }
     if let Constant::String { value, .. } = segment.value.as_ref() {
         return FoldableLiteral::Utf8String(value);
     }
-    FoldableLiteral::None
+    FoldableLiteral::NotFoldable
 }
 
 fn try_fold_segment(
@@ -255,20 +376,24 @@ fn try_fold_segment(
             FoldableLiteral::Int {
                 value: Some(value),
                 size_bits: Some(size_bits),
-            } => try_fold_int_value(value, size_bits, endianness),
+            } => try_fold_int_value(IntSegmentLiteral {
+                value,
+                size_bits,
+                endianness,
+            }),
             FoldableLiteral::Int { .. }
             | FoldableLiteral::Utf8String(_)
-            | FoldableLiteral::None => None,
+            | FoldableLiteral::NotFoldable => None,
         },
-        SegmentKind::String(StringEncoding::Utf8) => match literal {
+        SegmentKind::UtfString(StringEncoding::Utf8) => match literal {
             FoldableLiteral::Utf8String(value) => Some(LoweredSegment::ConstantBytes(
                 convert_string_escape_chars(value).as_bytes().to_vec(),
             )),
-            FoldableLiteral::Int { .. } | FoldableLiteral::None => None,
+            FoldableLiteral::Int { .. } | FoldableLiteral::NotFoldable => None,
         },
         SegmentKind::BitArray
         | SegmentKind::Float
-        | SegmentKind::String(StringEncoding::Utf16 | StringEncoding::Utf32)
+        | SegmentKind::UtfString(StringEncoding::Utf16 | StringEncoding::Utf32)
         | SegmentKind::UtfCodepoint(_) => None,
     }
 }
@@ -299,21 +424,17 @@ fn constant_constant_size_bits(segment: &TypedConstantBitArraySegment, unit: u8)
     None
 }
 
-fn try_fold_int_value(
-    value: i128,
-    size_bits: i128,
-    endianness: Endianness,
-) -> Option<LoweredSegment> {
-    if size_bits <= 0 {
+fn try_fold_int_value(literal: IntSegmentLiteral) -> Option<LoweredSegment> {
+    if literal.size_bits <= 0 {
         return Some(LoweredSegment::Empty);
     }
-    let Ok(size_u32) = u32::try_from(size_bits) else {
+    let Ok(size_u32) = u32::try_from(literal.size_bits) else {
         return None;
     };
     if size_u32 > COMPILE_TIME_INT_MAX_BITS || !size_u32.is_multiple_of(8) {
         return None;
     }
-    let bytes = int_to_bytes(value, size_u32, endianness)?;
+    let bytes = int_to_bytes(literal.value, size_u32, literal.endianness)?;
     Some(LoweredSegment::ConstantBytes(bytes))
 }
 
@@ -333,7 +454,7 @@ fn constant_segment_size(
 }
 
 fn render_dynamic_segment(segment: &DynamicSegment<'_>) -> String {
-    let is_big = luau_bool(segment.endianness.is_big());
+    let is_big = endianness_luau_flag(segment.endianness);
     let value = segment.value;
     match segment.kind {
         SegmentKind::BitArray => match segment.size {
@@ -355,11 +476,11 @@ fn render_dynamic_segment(segment: &DynamicSegment<'_>) -> String {
             };
             format!("gleam_bit_array_sized_float({value}, {size}, {is_big})")
         }
-        SegmentKind::String(StringEncoding::Utf8) => value.to_owned(),
-        SegmentKind::String(StringEncoding::Utf16) => {
+        SegmentKind::UtfString(StringEncoding::Utf8) => value.to_owned(),
+        SegmentKind::UtfString(StringEncoding::Utf16) => {
             format!("gleam_bit_array_string_utf16({value}, {is_big})")
         }
-        SegmentKind::String(StringEncoding::Utf32) => {
+        SegmentKind::UtfString(StringEncoding::Utf32) => {
             format!("gleam_bit_array_string_utf32({value}, {is_big})")
         }
         SegmentKind::UtfCodepoint(StringEncoding::Utf8) => {

@@ -10,9 +10,9 @@ import roblox/enums/rollout_state
 import roblox/enums/stream_out_behavior
 import roblox/enums/streaming_integrity_mode
 import roblox/types.{
-  type BasePart, type Camera, type ClassToken, type Connection, type Instance,
-  type Model, type PVInstance, type Player, type Terrain, type Unknown,
-  type Vector3, type Workspace, type WorldRoot, type Yield,
+  type Array, type BasePart, type Camera, type ClassToken, type Connection,
+  type Instance, type Model, type PVInstance, type Player, type Terrain,
+  type Unknown, type Vector3, type Workspace, type WorldRoot, type Yield,
 }
 
 /// Class token for narrowing values to `Workspace`.
@@ -372,7 +372,7 @@ pub fn get_server_time_now(
 @external(javascript, "roblox:method", "JoinToOutsiders")
 pub fn join_to_outsiders(
   self: Instance(PVInstance(Model(WorldRoot(Workspace)))),
-  objects objects: List(Instance(sub_1)),
+  objects objects: Array(Instance(sub_1)),
   joint_type joint_type: joint_creation_mode.JointCreationMode,
 ) -> Nil
 
@@ -386,7 +386,7 @@ pub fn pgs_is_enabled(
 @external(javascript, "roblox:method", "UnjoinFromOutsiders")
 pub fn unjoin_from_outsiders(
   self: Instance(PVInstance(Model(WorldRoot(Workspace)))),
-  objects objects: List(Instance(sub_1)),
+  objects objects: Array(Instance(sub_1)),
 ) -> Nil
 
 /// Connects to the `Workspace.PersistentLoaded` event.

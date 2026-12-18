@@ -3,7 +3,12 @@ version = "0.1.0"
 gleam = ">= 1.19.2"
 target = "javascript"
 licences = ["MIT"]
-description = "Roblox API declarations for Gleam-to-Luau compilation"
+description = "Typed Roblox API bindings for Gleam-to-Luau compilation"
+repository = { type = "github", user = "CheckPickerUpper", repo = "gleam-luau", path = "packages/gleam_roblox" }
+links = [
+  { title = "Compiler", href = "https://github.com/CheckPickerUpper/gleam-luau" },
+  { title = "Roblox foundations", href = "https://github.com/CheckPickerUpper/gleam-luau/blob/main/docs/roblox-foundations.md" },
+]
 
 [dependencies]
-gleam_stdlib = "== 1.1.0"
+gleam_stdlib = ">= 1.1.0 and < 2.0.0"

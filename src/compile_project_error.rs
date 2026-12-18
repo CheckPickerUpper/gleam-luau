@@ -122,12 +122,6 @@ pub enum CompileProjectError {
         /// The referenced Gleam constant.
         constant: String,
     },
-    /// A compiled Gleam module collides with a bundled runtime module name.
-    #[error("module `{module_name}` collides with a bundled runtime module name")]
-    ReservedRuntimeModuleName {
-        /// The colliding module name.
-        module_name: String,
-    },
 }
 
 impl From<gleam_core::Error> for CompileProjectError {

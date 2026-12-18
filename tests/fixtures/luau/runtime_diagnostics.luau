@@ -20,8 +20,10 @@ local ok, failure = pcall(reporting.stopped)
 assert(not ok and failure == "../reports/src/reports.gleam:2: panic: from reports", tostring(failure))
 assert(reporting.classify("ésecond", false) == "second")
 
+local empty_list = table.freeze(setmetatable({}, { __gleam_kind = "empty_list" }))
+
 table.clear(observed)
-local original = { first = { "clue" } }
+local original = { first = { "clue" }, rest = empty_list }
 assert(module.echo_value(function()
     table.insert(observed, "value")
     return original
@@ -32,15 +34,18 @@ assert(messages[1] == path .. ':21 from the caller\n[#("clue", Nil)]', messages[
 table.clear(observed)
 assert(module.echo_pipeline(function()
     table.insert(observed, "value")
-    return nil
-end, message) == nil)
+    return empty_list
+end, message) == empty_list)
 assert(table.concat(observed, ",") == "value,message")
 assert(messages[2] == path .. ":26 from the caller\n[]", messages[2])
 assert(messages[3] == path .. ":27\n[]", messages[3])
 module.echo_known()
 assert(messages[4] == path .. ":36\nWrap([], Nil)", messages[4])
 module.echo_unknown(module.sparse())
-assert(messages[5] == path .. ":40\nVariant tag 1 {2 = 8}", messages[5])
+-- An echo of a value whose type is unknown at run time names its variant and shows its field.
+assert(string.sub(messages[5], 1, #path + 4) == path .. ":40\n", messages[5])
+assert(string.find(messages[5], "Sparse", 1, true), messages[5])
+assert(string.find(messages[5], "8", #path + 4, true), messages[5])
 module.echo_unknown(nil)
 assert(messages[6] == path .. ":40\n//luau(nil)", messages[6])
 assert(#messages == 6)

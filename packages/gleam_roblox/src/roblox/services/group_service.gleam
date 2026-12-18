@@ -1,7 +1,7 @@
 import gleam/option.{type Option}
 import roblox/enums/group_membership_status
 import roblox/types.{
-  type ClassToken, type GroupService, type Instance, type Pages,
+  type Array, type ClassToken, type GroupService, type Instance, type Pages,
   type StandardPages, type User, type Variant, type Yield,
 }
 
@@ -39,12 +39,12 @@ pub fn get_group_info_async(
 ) -> Variant
 
 /// Calls `GroupService:GetGroupsAsync`.
-@external(javascript, "roblox:yield_method_list", "GetGroupsAsync")
+@external(javascript, "roblox:yield_method_array", "GetGroupsAsync")
 pub fn get_groups_async(
   self: Instance(GroupService),
   user_id user_id: User,
   yield yield: Yield,
-) -> List(Variant)
+) -> Array(Variant)
 
 /// Calls `GroupService:GetRolesInGroupAsync`.
 @external(javascript, "roblox:yield_method", "GetRolesInGroupAsync")

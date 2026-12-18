@@ -1,7 +1,7 @@
 import roblox/types.{
-  type ClassToken, type Color3, type Connection, type Instance, type Path2D,
-  type Path2DControlPoint, type Rect, type UDim2, type Variant, type Vector2,
-  type Yield,
+  type Array, type ClassToken, type Color3, type Connection, type Instance,
+  type Path2D, type Path2DControlPoint, type Rect, type UDim2, type Variant,
+  type Vector2, type Yield,
 }
 
 /// Class token for narrowing values to `Path2D`.
@@ -65,8 +65,8 @@ pub fn get_control_point(
 ) -> Path2DControlPoint
 
 /// Calls `Path2D:GetControlPoints`.
-@external(javascript, "roblox:method_list", "GetControlPoints")
-pub fn get_control_points(self: Instance(Path2D)) -> List(Variant)
+@external(javascript, "roblox:method_array", "GetControlPoints")
+pub fn get_control_points(self: Instance(Path2D)) -> Array(Variant)
 
 /// Calls `Path2D:GetLength`.
 @external(javascript, "roblox:method", "GetLength")
@@ -114,7 +114,7 @@ pub fn remove_control_point(self: Instance(Path2D), index index: Int) -> Nil
 @external(javascript, "roblox:method", "SetControlPoints")
 pub fn set_control_points(
   self: Instance(Path2D),
-  control_points control_points: List(Variant),
+  control_points control_points: Array(Variant),
 ) -> Nil
 
 /// Calls `Path2D:UpdateControlPoint`.

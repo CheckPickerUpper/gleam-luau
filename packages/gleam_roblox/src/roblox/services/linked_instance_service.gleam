@@ -1,7 +1,7 @@
 import gleam/option.{type Option}
 import roblox/enums/data_model_change_type
 import roblox/types.{
-  type ClassToken, type Connection, type Content, type DataModelDiff,
+  type Array, type ClassToken, type Connection, type Content, type DataModelDiff,
   type Instance, type LinkedInstanceService, type ScopedInstanceIdentity,
   type Unknown, type Variant, type Yield,
 }
@@ -16,12 +16,12 @@ pub fn class() -> ClassToken(Instance(LinkedInstanceService)) {
 pub fn service() -> Instance(LinkedInstanceService)
 
 /// Calls `LinkedInstanceService:GetLinkedInstances`.
-@external(javascript, "roblox:method_list", "GetLinkedInstances")
+@external(javascript, "roblox:method_array", "GetLinkedInstances")
 pub fn get_linked_instances(
   self: Instance(LinkedInstanceService),
   source source: Content,
   options options: Variant,
-) -> List(Variant)
+) -> Array(Variant)
 
 /// Calls `LinkedInstanceService:GetOverrides`.
 @external(javascript, "roblox:method_option", "GetOverrides")
@@ -49,8 +49,8 @@ pub fn unlink(
 pub fn revert_attribute_overrides_async(
   self: Instance(LinkedInstanceService),
   scope_root scope_root: Instance(sub_1),
-  identities identities: List(Variant),
-  attribute_names attribute_names: List(Variant),
+  identities identities: Array(Variant),
+  attribute_names attribute_names: Array(Variant),
   yield yield: Yield,
 ) -> Nil
 
@@ -59,7 +59,7 @@ pub fn revert_attribute_overrides_async(
 pub fn revert_instance_overrides_async(
   self: Instance(LinkedInstanceService),
   scope_root scope_root: Instance(sub_1),
-  identities identities: List(Variant),
+  identities identities: Array(Variant),
   yield yield: Yield,
 ) -> Nil
 
@@ -67,7 +67,7 @@ pub fn revert_instance_overrides_async(
 @external(javascript, "roblox:yield_method", "RevertPackageOverridesAsync")
 pub fn revert_package_overrides_async(
   self: Instance(LinkedInstanceService),
-  package_roots package_roots: List(Variant),
+  package_roots package_roots: Array(Variant),
   yield yield: Yield,
 ) -> Nil
 
@@ -76,8 +76,8 @@ pub fn revert_package_overrides_async(
 pub fn revert_property_overrides_async(
   self: Instance(LinkedInstanceService),
   scope_root scope_root: Instance(sub_1),
-  identities identities: List(Variant),
-  property_names property_names: List(Variant),
+  identities identities: Array(Variant),
+  property_names property_names: Array(Variant),
   yield yield: Yield,
 ) -> Nil
 
@@ -89,7 +89,7 @@ pub fn on_override_state_changed(
     Instance(Unknown),
     ScopedInstanceIdentity,
     data_model_change_type.DataModelChangeType,
-    List(Variant),
+    Array(Variant),
   ) -> Nil,
 ) -> Connection
 
@@ -101,7 +101,7 @@ pub fn once_override_state_changed(
     Instance(Unknown),
     ScopedInstanceIdentity,
     data_model_change_type.DataModelChangeType,
-    List(Variant),
+    Array(Variant),
   ) -> Nil,
 ) -> Connection
 
@@ -114,7 +114,7 @@ pub fn wait_override_state_changed(
   Instance(Unknown),
   ScopedInstanceIdentity,
   data_model_change_type.DataModelChangeType,
-  List(Variant),
+  Array(Variant),
 )
 
 /// Connects to the `LinkedInstanceService.OverridesCleared` event.

@@ -1,6 +1,6 @@
 import gleam/option.{type Option}
 import roblox/types.{
-  type Animation, type AnimationTrack, type Animator, type CFrame,
+  type Animation, type AnimationTrack, type Animator, type Array, type CFrame,
   type ClassToken, type Connection, type ContentId, type Instance,
   type LuauFunction, type Variant, type Yield,
 }
@@ -45,8 +45,8 @@ pub fn apply_joint_velocities(
 ) -> Nil
 
 /// Calls `Animator:GetPlayingAnimationTracks`.
-@external(javascript, "roblox:method_list", "GetPlayingAnimationTracks")
-pub fn get_playing_animation_tracks(self: Instance(Animator)) -> List(Variant)
+@external(javascript, "roblox:method_array", "GetPlayingAnimationTracks")
+pub fn get_playing_animation_tracks(self: Instance(Animator)) -> Array(Variant)
 
 /// Calls `Animator:GetTrackByAnimationId`.
 @external(javascript, "roblox:method_option", "GetTrackByAnimationId")

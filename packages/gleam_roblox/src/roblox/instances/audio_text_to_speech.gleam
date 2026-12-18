@@ -1,7 +1,8 @@
 import roblox/enums/asset_fetch_status
 import roblox/types.{
-  type AudioTextToSpeech, type ClassToken, type Connection, type Instance,
-  type NumberRange, type Unknown, type Variant, type Wire, type Yield,
+  type Array, type AudioTextToSpeech, type ClassToken, type Connection,
+  type Instance, type NumberRange, type Unknown, type Variant, type Wire,
+  type Yield,
 }
 
 /// Class token for narrowing values to `AudioTextToSpeech`.
@@ -110,19 +111,19 @@ pub fn volume(self: Instance(AudioTextToSpeech)) -> Float
 pub fn set_volume(self: Instance(AudioTextToSpeech), value value: Float) -> Nil
 
 /// Calls `AudioTextToSpeech:GetConnectedWires`.
-@external(javascript, "roblox:method_list", "GetConnectedWires")
+@external(javascript, "roblox:method_array", "GetConnectedWires")
 pub fn get_connected_wires(
   self: Instance(AudioTextToSpeech),
   pin pin: String,
-) -> List(Instance(Unknown))
+) -> Array(Instance(Unknown))
 
 /// Calls `AudioTextToSpeech:GetInputPins`.
-@external(javascript, "roblox:method_list", "GetInputPins")
-pub fn get_input_pins(self: Instance(AudioTextToSpeech)) -> List(Variant)
+@external(javascript, "roblox:method_array", "GetInputPins")
+pub fn get_input_pins(self: Instance(AudioTextToSpeech)) -> Array(Variant)
 
 /// Calls `AudioTextToSpeech:GetOutputPins`.
-@external(javascript, "roblox:method_list", "GetOutputPins")
-pub fn get_output_pins(self: Instance(AudioTextToSpeech)) -> List(Variant)
+@external(javascript, "roblox:method_array", "GetOutputPins")
+pub fn get_output_pins(self: Instance(AudioTextToSpeech)) -> Array(Variant)
 
 /// Calls `AudioTextToSpeech:Pause`.
 @external(javascript, "roblox:method", "Pause")
@@ -137,13 +138,13 @@ pub fn play(self: Instance(AudioTextToSpeech)) -> Nil
 pub fn unload(self: Instance(AudioTextToSpeech)) -> Nil
 
 /// Calls `AudioTextToSpeech:GetWaveformAsync`.
-@external(javascript, "roblox:yield_method_list", "GetWaveformAsync")
+@external(javascript, "roblox:yield_method_array", "GetWaveformAsync")
 pub fn get_waveform_async(
   self: Instance(AudioTextToSpeech),
   time_range time_range: NumberRange,
   samples samples: Int,
   yield yield: Yield,
-) -> List(Variant)
+) -> Array(Variant)
 
 /// Calls `AudioTextToSpeech:LoadAsync`.
 @external(javascript, "roblox:yield_method", "LoadAsync")

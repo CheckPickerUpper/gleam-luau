@@ -39,6 +39,10 @@ pub type LuauBuffer
 /// Native Luau function value.
 pub type LuauFunction
 
+/// A frozen Luau array of `element`, read and passed to Roblox in place without a copy.
+/// Build and read one with `roblox/array`.
+pub type Array(element)
+
 /// Roblox `AdReward` data type.
 pub type AdReward
 
@@ -69,6 +73,9 @@ pub type Color3
 /// Roblox `ColorSequence` data type.
 pub type ColorSequence
 
+/// Roblox `ColorSequenceKeypoint` data type.
+pub type ColorSequenceKeypoint
+
 /// Roblox `Content` data type.
 pub type Content
 
@@ -93,6 +100,9 @@ pub type NumberRange
 /// Roblox `NumberSequence` data type.
 pub type NumberSequence
 
+/// Roblox `NumberSequenceKeypoint` data type.
+pub type NumberSequenceKeypoint
+
 /// Roblox `OptionalCoordinateFrame` data type.
 pub type OptionalCoordinateFrame
 
@@ -110,6 +120,9 @@ pub type ProtectedString
 
 /// Roblox `QDir` data type.
 pub type QDir
+
+/// Roblox `Random` data type.
+pub type Random
 
 /// Roblox `Ray` data type.
 pub type Ray

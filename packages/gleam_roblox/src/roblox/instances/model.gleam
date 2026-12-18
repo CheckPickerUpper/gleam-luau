@@ -2,9 +2,9 @@ import gleam/option.{type Option}
 import roblox/enums/model_level_of_detail
 import roblox/enums/model_streaming_mode
 import roblox/types.{
-  type BasePart, type CFrame, type ClassToken, type Content, type Exact,
-  type Instance, type Model, type PVInstance, type Player, type Unknown,
-  type Vector3,
+  type Array, type BasePart, type CFrame, type ClassToken, type Content,
+  type Exact, type Instance, type Model, type PVInstance, type Player,
+  type Unknown, type Vector3,
 }
 
 /// Class token for narrowing values to `Model`.
@@ -95,10 +95,10 @@ pub fn get_bounding_box(
 pub fn get_extents_size(self: Instance(PVInstance(Model(sub)))) -> Vector3
 
 /// Calls `Model:GetPersistentPlayers`.
-@external(javascript, "roblox:method_list", "GetPersistentPlayers")
+@external(javascript, "roblox:method_array", "GetPersistentPlayers")
 pub fn get_persistent_players(
   self: Instance(PVInstance(Model(sub))),
-) -> List(Instance(Unknown))
+) -> Array(Instance(Unknown))
 
 /// Calls `Model:GetScale`.
 @external(javascript, "roblox:method", "GetScale")

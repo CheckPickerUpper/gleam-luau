@@ -1,6 +1,6 @@
 <div align="center">
 
-<img src="assets/readme-mascot.png" alt="Lucy the starfish nestled inside a royal-blue Luau crescent moon" width="216" height="144">
+<img src="assets/readme-mascot.png" alt="Lucy the starfish inside a royal-blue Luau crescent moon" width="216" height="144">
 
 # gleam-luau
 
@@ -27,7 +27,7 @@ An earlier project, [luau-rs](https://github.com/CheckPickerUpper/luau-rs), comp
 
 - Yielding APIs (`task.wait`, `WaitForChild`) require a zero-cost `Yield` token from `task.spawn`, `task.defer`, `task.delay`, or a top-level script parameter, so pure functions and `Store` reducers fail type checking if they try to yield.
 - Roblox classes nest phantom types (`Instance(PVInstance(BasePart(Part(Exact))))`), so `BasePart` functions accept `Part` and `MeshPart`, while `instance.narrow` checks `IsA` at runtime and returns `Option`.
-- `Store(state)` commits each immutable update synchronously before notifying subscribers.
+- `Store(state)` commits each immutable update synchronously before returning or running post-commit effects and rejects re-entrant or yielding reducers at runtime.
 
 ## Example
 
@@ -54,13 +54,13 @@ pub fn configure_surface(
 
 ```lua
 -- Generated Luau output
-gleam_members["configure_surface"] = function(gleam_local_surface, gleam_local_name, gleam_local_container)
+gleam_member_configure_surface = function(gleam_local_surface, gleam_local_name, gleam_local_container)
     gleam_local_surface.Name = gleam_local_name
     gleam_local_surface.Anchored = true
     gleam_local_surface.Size = (Vector3.new(4e0, 1e0, 4e0))
     gleam_local_surface.Material = Enum.Material.Neon
     gleam_local_surface.Color = (Color3.fromRGB(255, 120, 40))
-    gleam_local_surface.Parent = gleam_roblox_from_option({ gleam_tag = 0, gleam_local_container })
+    gleam_local_surface.Parent = gleam_local_container
     return gleam_local_surface.Name
 end
 ```
@@ -70,9 +70,7 @@ end
 Requires Rust 1.100.0 (via `rust-toolchain.toml`), Gleam 1.19.2+, and Rojo 7.x for Roblox Studio sync.
 
 ```sh
-git clone https://github.com/CheckPickerUpper/gleam-luau.git
-cd gleam-luau
-cargo install --path .
+cargo install --locked --git https://github.com/CheckPickerUpper/gleam-luau
 ```
 
 In a Gleam project with `target = "javascript"` in `gleam.toml` (so `gleam-core` checks `@external(javascript, ...)` bindings):
@@ -84,7 +82,9 @@ gleam-luau watch --project .   # rebuilds on .gleam, manifest, Rojo, or runtime 
 gleam-luau test --project .    # runs public *_test functions in an embedded Luau VM
 ```
 
-Add `packages/gleam_roblox` as a path dependency in `gleam.toml` to import the generated Roblox API modules. Regenerate them from a newer Roblox API dump:
+Until `gleam_roblox` is published to Hex, add `packages/gleam_roblox` from a clone of this repository as a path dependency in `gleam.toml` to import the generated Roblox API modules.
+
+To regenerate `packages/gleam_roblox` from a newer Roblox API dump:
 
 ```sh
 gleam-luau generate-roblox --dump Full-API-Dump.json --out packages/gleam_roblox/src --clean
@@ -114,8 +114,8 @@ pub fn classify(points: Int) -> Rank {
 import { classify } from "./gleam/example/scoring";
 
 const rank = classify(120);
-if (rank.gleam_tag === 1) {
-  print(`Gold: ${rank[1]}`);
+if (rank.Variant === "Gold") {
+  print(`Gold: ${rank.points}`);
 }
 ```
 

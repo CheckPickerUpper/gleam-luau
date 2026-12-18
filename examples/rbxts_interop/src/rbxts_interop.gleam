@@ -1,3 +1,4 @@
+import gleam/dict
 import gleam/float
 import gleam/int
 import gleam/list
@@ -58,6 +59,68 @@ pub fn validate_name(name: String) -> Result(String, String) {
     "" -> Error("empty")
     valid -> Ok(valid)
   }
+}
+
+/// Renders a human-readable summary of an `Option(Int)`.
+pub fn describe_option(value: Option(Int)) -> String {
+  case value {
+    Some(amount) -> "some:" <> int.to_string(amount)
+    None -> "none"
+  }
+}
+
+/// Renders a human-readable summary of a `Result(String, String)`.
+pub fn describe_result(value: Result(String, String)) -> String {
+  case value {
+    Ok(name) -> "ok:" <> name
+    Error(reason) -> "error:" <> reason
+  }
+}
+
+/// Checks structural equality between two `PlayerStatus` values.
+pub fn status_equals(
+  left left: PlayerStatus,
+  right right: PlayerStatus,
+) -> Bool {
+  left == right
+}
+
+/// Checks structural equality between two `Option(Int)` values.
+pub fn option_equals(left left: Option(Int), right right: Option(Int)) -> Bool {
+  left == right
+}
+
+/// Checks structural equality between two `Result(String, String)` values.
+pub fn result_equals(
+  left left: Result(String, String),
+  right right: Result(String, String),
+) -> Bool {
+  left == right
+}
+
+/// Looks up a rank for `status` in a `Dict` keyed by Gleam-constructed `PlayerStatus` values.
+pub fn lookup_status_rank(status: PlayerStatus) -> Result(Int, Nil) {
+  [
+    #(Ready(score: 42), 1),
+    #(Cooldown(seconds: 2.5, label: "recovering"), 2),
+    #(Offline, 3),
+  ]
+  |> dict.from_list
+  |> dict.get(status)
+}
+
+/// Looks up a label for `value` in a `Dict` keyed by Gleam-constructed `Option(Int)` values.
+pub fn lookup_option_label(value: Option(Int)) -> Result(String, Nil) {
+  [#(Some(300), "bonus"), #(None, "empty")]
+  |> dict.from_list
+  |> dict.get(value)
+}
+
+/// Looks up a code for `value` in a `Dict` keyed by Gleam-constructed `Result(String, String)` values.
+pub fn lookup_result_code(value: Result(String, String)) -> Result(Int, Nil) {
+  [#(Ok("Builder"), 200), #(Error("empty"), 400)]
+  |> dict.from_list
+  |> dict.get(value)
 }
 
 /// Returns a sample list of scores for list-interop verification.

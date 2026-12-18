@@ -1,6 +1,7 @@
 import roblox/types.{
-  type ClassToken, type GuiBase3d, type HandleAdornment, type Instance,
-  type PVAdornment, type Variant, type Vector3, type WireframeHandleAdornment,
+  type Array, type ClassToken, type GuiBase3d, type HandleAdornment,
+  type Instance, type PVAdornment, type Variant, type Vector3,
+  type WireframeHandleAdornment,
 }
 
 /// Class token for narrowing values to `WireframeHandleAdornment`.
@@ -66,7 +67,7 @@ pub fn add_lines(
   self: Instance(
     GuiBase3d(PVAdornment(HandleAdornment(WireframeHandleAdornment))),
   ),
-  points points: List(Variant),
+  points points: Array(Variant),
 ) -> Nil
 
 /// Calls `WireframeHandleAdornment:AddPath`.
@@ -75,7 +76,7 @@ pub fn add_path(
   self: Instance(
     GuiBase3d(PVAdornment(HandleAdornment(WireframeHandleAdornment))),
   ),
-  points points: List(Variant),
+  points points: Array(Variant),
   loop loop: Bool,
 ) -> Nil
 

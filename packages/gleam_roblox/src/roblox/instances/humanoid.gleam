@@ -9,7 +9,7 @@ import roblox/enums/limb
 import roblox/enums/material
 import roblox/enums/name_occlusion
 import roblox/types.{
-  type BasePart, type ClassToken, type Connection, type Humanoid,
+  type Array, type BasePart, type ClassToken, type Connection, type Humanoid,
   type HumanoidDescription, type Instance, type PVInstance, type Unknown,
   type Variant, type Vector3, type Yield,
 }
@@ -326,8 +326,8 @@ pub fn change_state(
 pub fn equip_tool(self: Instance(Humanoid), tool tool: Instance(sub_1)) -> Nil
 
 /// Calls `Humanoid:GetAccessories`.
-@external(javascript, "roblox:method_list", "GetAccessories")
-pub fn get_accessories(self: Instance(Humanoid)) -> List(Variant)
+@external(javascript, "roblox:method_array", "GetAccessories")
+pub fn get_accessories(self: Instance(Humanoid)) -> Array(Variant)
 
 /// Calls `Humanoid:GetAppliedDescription`.
 @external(javascript, "roblox:method_option", "GetAppliedDescription")

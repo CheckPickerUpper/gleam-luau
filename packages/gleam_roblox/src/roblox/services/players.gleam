@@ -5,10 +5,10 @@ import roblox/enums/player_exit_reason
 import roblox/enums/thumbnail_size
 import roblox/enums/thumbnail_type
 import roblox/types.{
-  type BanHistoryPages, type ClassToken, type Connection, type FriendPages,
-  type HumanoidDescription, type Instance, type Model, type PVInstance,
-  type Pages, type Player, type Players, type Unknown, type User, type Variant,
-  type Yield,
+  type Array, type BanHistoryPages, type ClassToken, type Connection,
+  type FriendPages, type HumanoidDescription, type Instance, type Model,
+  type PVInstance, type Pages, type Player, type Players, type Unknown,
+  type User, type Variant, type Yield,
 }
 
 /// Class token for narrowing values to `Players`.
@@ -93,8 +93,8 @@ pub fn get_player_from_character(
 ) -> Option(Instance(Player))
 
 /// Calls `Players:GetPlayers`.
-@external(javascript, "roblox:method_list", "GetPlayers")
-pub fn get_players(self: Instance(Players)) -> List(Instance(Unknown))
+@external(javascript, "roblox:method_array", "GetPlayers")
+pub fn get_players(self: Instance(Players)) -> Array(Instance(Unknown))
 
 /// Calls `Players:BanAsync`.
 @external(javascript, "roblox:yield_method", "BanAsync")

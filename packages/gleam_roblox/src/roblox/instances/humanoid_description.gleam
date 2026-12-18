@@ -1,6 +1,6 @@
 import roblox/types.{
-  type ClassToken, type Color3, type Connection, type HumanoidDescription,
-  type Instance, type Variant, type Yield,
+  type Array, type ClassToken, type Color3, type Connection,
+  type HumanoidDescription, type Instance, type Variant, type Yield,
 }
 
 /// Class token for narrowing values to `HumanoidDescription`.
@@ -446,19 +446,21 @@ pub fn add_emote(
 ) -> Nil
 
 /// Calls `HumanoidDescription:GetAccessories`.
-@external(javascript, "roblox:method_list", "GetAccessories")
+@external(javascript, "roblox:method_array", "GetAccessories")
 pub fn get_accessories(
   self: Instance(HumanoidDescription),
   include_rigid_accessories include_rigid_accessories: Bool,
-) -> List(Variant)
+) -> Array(Variant)
 
 /// Calls `HumanoidDescription:GetEmotes`.
 @external(javascript, "roblox:method", "GetEmotes")
 pub fn get_emotes(self: Instance(HumanoidDescription)) -> Variant
 
 /// Calls `HumanoidDescription:GetEquippedEmotes`.
-@external(javascript, "roblox:method_list", "GetEquippedEmotes")
-pub fn get_equipped_emotes(self: Instance(HumanoidDescription)) -> List(Variant)
+@external(javascript, "roblox:method_array", "GetEquippedEmotes")
+pub fn get_equipped_emotes(
+  self: Instance(HumanoidDescription),
+) -> Array(Variant)
 
 /// Calls `HumanoidDescription:RemoveEmote`.
 @external(javascript, "roblox:method", "RemoveEmote")
@@ -471,7 +473,7 @@ pub fn remove_emote(
 @external(javascript, "roblox:method", "SetAccessories")
 pub fn set_accessories(
   self: Instance(HumanoidDescription),
-  accessories accessories: List(Variant),
+  accessories accessories: Array(Variant),
   include_rigid_accessories include_rigid_accessories: Bool,
 ) -> Nil
 
@@ -486,7 +488,7 @@ pub fn set_emotes(
 @external(javascript, "roblox:method", "SetEquippedEmotes")
 pub fn set_equipped_emotes(
   self: Instance(HumanoidDescription),
-  equipped_emotes equipped_emotes: List(Variant),
+  equipped_emotes equipped_emotes: Array(Variant),
 ) -> Nil
 
 /// Connects to the `HumanoidDescription.EmotesChanged` event.
@@ -514,14 +516,14 @@ pub fn wait_emotes_changed(
 @external(javascript, "roblox:event_connect", "EquippedEmotesChanged")
 pub fn on_equipped_emotes_changed(
   self: Instance(HumanoidDescription),
-  notify: fn(List(Variant)) -> Nil,
+  notify: fn(Array(Variant)) -> Nil,
 ) -> Connection
 
 /// Connects once to the `HumanoidDescription.EquippedEmotesChanged` event.
 @external(javascript, "roblox:event_once", "EquippedEmotesChanged")
 pub fn once_equipped_emotes_changed(
   self: Instance(HumanoidDescription),
-  notify: fn(List(Variant)) -> Nil,
+  notify: fn(Array(Variant)) -> Nil,
 ) -> Connection
 
 /// Yields until `HumanoidDescription.EquippedEmotesChanged` fires.
@@ -529,4 +531,4 @@ pub fn once_equipped_emotes_changed(
 pub fn wait_equipped_emotes_changed(
   self: Instance(HumanoidDescription),
   yield: Yield,
-) -> List(Variant)
+) -> Array(Variant)

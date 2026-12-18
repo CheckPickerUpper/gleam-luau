@@ -1,6 +1,6 @@
 --!strict
 
--- Bundled Luau runtime for gleam_stdlib externals.
+-- Bundled Luau runtime for gleam_stdlib core externals (numbers, IO, inspect, dynamic/decode).
 
 local U32 = 4294967296
 local I32_MIN = -2147483648
@@ -8,34 +8,47 @@ local I32_MAX = 2147483647
 local MAX_SAFE_INT = 9007199254740991
 local BASE_DIGITS = "0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZ"
 
-local NIL_SENTINEL: any = {}
-local ERROR_NIL = { gleam_tag = 1 }
-local OPTION_NONE = { gleam_tag = 1 }
+local VARIANT_META = table.freeze({ __gleam_kind = "variant" })
+local ERROR_NIL: any = table.freeze(setmetatable({ Variant = "Error" }, VARIANT_META))
+local OPTION_NONE: any = table.freeze(setmetatable({ Variant = "None" }, VARIANT_META))
 
-local function encodeNil(value: any): any
-	if value == nil then
-		return NIL_SENTINEL
+local EMPTY_LIST_META = table.freeze({ __gleam_kind = "empty_list" })
+local EMPTY_LIST: any = table.freeze(setmetatable({}, EMPTY_LIST_META))
+
+local TUPLE_METAS: { [number]: any } = {}
+local function makeTuple(len: number, items: { any }): any
+	local mt = TUPLE_METAS[len]
+	if mt == nil then
+		mt = table.freeze({
+			__gleam_kind = "tuple",
+			__gleam_len = len,
+			__len = function(): number
+				return len
+			end,
+		})
+		TUPLE_METAS[len] = mt
 	end
-	return value
+	return setmetatable(items, mt)
 end
 
-local function decodeNil(value: any): any
-	if rawequal(value, NIL_SENTINEL) then
-		return nil
-	end
-	return value
-end
+local gleamStructuralEqual = require("./gleam_structural_equal")
+local readGleamKind = gleamStructuralEqual.readGleamKind
+local isEmptyList = gleamStructuralEqual.isEmptyList
+local isNonEmptyList = gleamStructuralEqual.isNonEmptyList
+local isProperConsList = gleamStructuralEqual.isProperConsList
+local isPlainDenseArray = gleamStructuralEqual.isPlainDenseArray
+local structuralEqual = gleamStructuralEqual.structuralEqual
 
 local function okResult(value: any): any
-	return { gleam_tag = 0, value }
+	return setmetatable({ Variant = "Ok", value }, VARIANT_META)
 end
 
 local function errorResult(value: any): any
-	return { gleam_tag = 1, value }
+	return setmetatable({ Variant = "Error", value }, VARIANT_META)
 end
 
 local function optionSome(value: any): any
-	return { gleam_tag = 0, value }
+	return setmetatable({ Variant = "Some", value }, VARIANT_META)
 end
 
 local function isFiniteInteger(value: number): boolean
@@ -46,96 +59,12 @@ local function isSafeInteger(value: number): boolean
 	return isFiniteInteger(value) and math.abs(value) <= MAX_SAFE_INT
 end
 
-local function arrayToList(items: { any }, count: number): any
-	local list: any = nil
+local function arrayToList(items: { any }, count: number, tail: any): any
+	local list: any = tail
 	for i = count, 1, -1 do
-		list = { first = items[i], rest = list }
+		list = { first = rawget(items, i), rest = list }
 	end
 	return list
-end
-
-local function encodedArrayToList(items: { any }, count: number): any
-	local list: any = nil
-	for i = count, 1, -1 do
-		list = { first = decodeNil(items[i]), rest = list }
-	end
-	return list
-end
-
-local function isConsCell(tbl: { [any]: any }): boolean
-	if getmetatable(tbl :: any) ~= nil then
-		return false
-	end
-	local first = rawget(tbl, "first")
-	local rest: any = rawget(tbl, "rest")
-	if first == nil and rest == nil then
-		return false
-	end
-	if rest ~= nil and (type(rest) ~= "table" or getmetatable(rest) ~= nil) then
-		return false
-	end
-	for key in next, tbl do
-		if key ~= "first" and key ~= "rest" then
-			return false
-		end
-	end
-	return true
-end
-
-local function structuralEqual(left: any, right: any): boolean
-	while not rawequal(left, right) do
-		if type(left) ~= "table" or type(right) ~= "table" then
-			return left == right
-		end
-		local mtLeft = getmetatable(left)
-		local mtRight = getmetatable(right)
-		if mtLeft ~= nil or mtRight ~= nil then
-			if
-				mtLeft ~= nil
-				and mtRight ~= nil
-				and (mtLeft :: any).__gleam_kind == "bit_array"
-				and (mtRight :: any).__gleam_kind == "bit_array"
-			then
-				return (mtLeft :: any).__eq(left, right)
-			end
-			return left == right
-		end
-		if rawget(left, "gleam_tag") ~= rawget(right, "gleam_tag") then
-			return false
-		end
-
-		local nextLeft: any = nil
-		local nextRight: any = nil
-		for key, value in next, left do
-			local other = rawget(right, key)
-			if other == nil then
-				return false
-			end
-			if not rawequal(value, other) then
-				if
-					type(value) == "table"
-					and type(other) == "table"
-					and (nextLeft == nil or key == "rest")
-				then
-					if nextLeft ~= nil and not structuralEqual(nextLeft, nextRight) then
-						return false
-					end
-					nextLeft = value
-					nextRight = other
-				elseif not structuralEqual(value, other) then
-					return false
-				end
-			end
-		end
-		for key in next, right do
-			if rawget(left, key) == nil then
-				return false
-			end
-		end
-		left = nextLeft
-		right = nextRight
-	end
-	return true
 end
 
 -- Identity
@@ -326,6 +255,9 @@ bitwiseShiftLeft = function(x: number, y: number): number
 	if y == 0 then
 		return x
 	end
+	if x == 0 then
+		return 0
+	end
 	if y < 0 then
 		return bitwiseShiftRight(x, -y)
 	end
@@ -440,858 +372,7 @@ local function floatExp(x: number): number
 	return math.exp(x)
 end
 
--- Unicode UAX #29 Extended Grapheme Cluster Segmentation
-
-local GBP_OTHER = 0
-local GBP_CR = 1
-local GBP_LF = 2
-local GBP_CONTROL = 3
-local GBP_EXTEND = 4
-local GBP_ZWJ = 5
-local GBP_RI = 6
-local GBP_PREPEND = 7
-local GBP_SPACING_MARK = 8
-local GBP_L = 9
-local GBP_V = 10
-local GBP_T = 11
-local GBP_LV = 12
-local GBP_LVT = 13
-local GBP_EXT_PICT = 14
-
-local function inRanges(cp: number, ranges: { number }): boolean
-	local lo = 1
-	local hi = bit32.rshift(#ranges, 1)
-	while lo <= hi do
-		local mid = bit32.rshift(lo + hi, 1)
-		local idx = mid * 2 - 1
-		local startCp = ranges[idx]
-		local endCp = ranges[idx + 1]
-		if cp < startCp then
-			hi = mid - 1
-		elseif cp > endCp then
-			lo = mid + 1
-		else
-			return true
-		end
-	end
-	return false
-end
-
-local EXTEND_RANGES: { number } = {
-	0x0300, 0x036F,
-	0x0483, 0x0489,
-	0x0591, 0x05BD,
-	0x05BF, 0x05BF,
-	0x05C1, 0x05C2,
-	0x05C4, 0x05C5,
-	0x05C7, 0x05C7,
-	0x0610, 0x061A,
-	0x064B, 0x065F,
-	0x0670, 0x0670,
-	0x06D6, 0x06DC,
-	0x06DF, 0x06E4,
-	0x06E7, 0x06E8,
-	0x06EA, 0x06ED,
-	0x0711, 0x0711,
-	0x0730, 0x074A,
-	0x07A6, 0x07B0,
-	0x07EB, 0x07F3,
-	0x07FD, 0x07FD,
-	0x0816, 0x0819,
-	0x081B, 0x0823,
-	0x0825, 0x0827,
-	0x0829, 0x082D,
-	0x0859, 0x085B,
-	0x0898, 0x089F,
-	0x08CA, 0x08E1,
-	0x08E3, 0x0902,
-	0x093A, 0x093A,
-	0x093C, 0x093C,
-	0x0941, 0x0948,
-	0x094D, 0x094D,
-	0x0951, 0x0957,
-	0x0962, 0x0963,
-	0x0981, 0x0981,
-	0x09BC, 0x09BC,
-	0x09BE, 0x09BE,
-	0x09C1, 0x09C4,
-	0x09CD, 0x09CD,
-	0x09D7, 0x09D7,
-	0x09E2, 0x09E3,
-	0x09FE, 0x09FE,
-	0x0A01, 0x0A02,
-	0x0A3C, 0x0A3C,
-	0x0A41, 0x0A42,
-	0x0A47, 0x0A48,
-	0x0A4B, 0x0A4D,
-	0x0A51, 0x0A51,
-	0x0A70, 0x0A71,
-	0x0A75, 0x0A75,
-	0x0E31, 0x0E31,
-	0x0E34, 0x0E3A,
-	0x0E47, 0x0E4E,
-	0x1AB0, 0x1AFF,
-	0x1DC0, 0x1DFF,
-	0x200C, 0x200C,
-	0x20D0, 0x20FF,
-	0x302A, 0x302F,
-	0x3099, 0x309A,
-	0xFE00, 0xFE0F,
-	0xFE20, 0xFE2F,
-	0xFF9E, 0xFF9F,
-	0x1F3FB, 0x1F3FF,
-	0xE0020, 0xE007F,
-	0xE0100, 0xE01EF,
-}
-
-local SPACING_MARK_RANGES: { number } = {
-	0x0903, 0x0903,
-	0x093B, 0x093B,
-	0x093E, 0x0940,
-	0x0949, 0x094C,
-	0x094E, 0x094F,
-	0x0982, 0x0983,
-	0x09BF, 0x09C0,
-	0x09C7, 0x09C8,
-	0x09CB, 0x09CC,
-	0x0A03, 0x0A03,
-	0x0A3E, 0x0A40,
-	0x0E33, 0x0E33,
-}
-
-local CONTROL_RANGES: { number } = {
-	0x0000, 0x0009,
-	0x000B, 0x000C,
-	0x000E, 0x001F,
-	0x007F, 0x009F,
-	0x00AD, 0x00AD,
-	0x061C, 0x061C,
-	0x180E, 0x180E,
-	0x200B, 0x200B,
-	0x200E, 0x200F,
-	0x2028, 0x202E,
-	0x2060, 0x206F,
-	0xFEFF, 0xFEFF,
-	0xFFF0, 0xFFFB,
-}
-
-local EXT_PICT_RANGES: { number } = {
-	0x00A9, 0x00A9,
-	0x00AE, 0x00AE,
-	0x203C, 0x203C,
-	0x2049, 0x2049,
-	0x2122, 0x2122,
-	0x2139, 0x2139,
-	0x2194, 0x2199,
-	0x21A9, 0x21AA,
-	0x231A, 0x231B,
-	0x2328, 0x2328,
-	0x23CF, 0x23CF,
-	0x23E9, 0x23F3,
-	0x23F8, 0x23FA,
-	0x24C2, 0x24C2,
-	0x25AA, 0x25AB,
-	0x25B6, 0x25B6,
-	0x25C0, 0x25C0,
-	0x25FB, 0x25FE,
-	0x2600, 0x27BF,
-	0x2934, 0x2935,
-	0x2B05, 0x2B07,
-	0x2B1B, 0x2B1C,
-	0x2B50, 0x2B50,
-	0x2B55, 0x2B55,
-	0x3030, 0x3030,
-	0x303D, 0x303D,
-	0x3297, 0x3297,
-	0x3299, 0x3299,
-	0x1F000, 0x1FAFF,
-}
-
-local PREPEND_RANGES: { number } = {
-	0x0600, 0x0605,
-	0x06DD, 0x06DD,
-	0x070F, 0x070F,
-	0x0890, 0x0891,
-	0x08E2, 0x08E2,
-}
-
-local function graphemeProperty(cp: number): number
-	if cp == 0x000D then
-		return GBP_CR
-	end
-	if cp == 0x000A then
-		return GBP_LF
-	end
-	if cp == 0x200D then
-		return GBP_ZWJ
-	end
-	if cp >= 0x1F1E6 and cp <= 0x1F1FF then
-		return GBP_RI
-	end
-	if cp >= 0xAC00 and cp <= 0xD7A3 then
-		if (cp - 0xAC00) % 28 == 0 then
-			return GBP_LV
-		end
-		return GBP_LVT
-	end
-	if (cp >= 0x1100 and cp <= 0x115F) or (cp >= 0xA960 and cp <= 0xA97C) then
-		return GBP_L
-	end
-	if (cp >= 0x1160 and cp <= 0x11A7) or (cp >= 0xD7B0 and cp <= 0xD7C6) then
-		return GBP_V
-	end
-	if (cp >= 0x11A8 and cp <= 0x11FF) or (cp >= 0xD7CB and cp <= 0xD7FB) then
-		return GBP_T
-	end
-	if inRanges(cp, EXTEND_RANGES) then
-		return GBP_EXTEND
-	end
-	if inRanges(cp, CONTROL_RANGES) then
-		return GBP_CONTROL
-	end
-	if inRanges(cp, EXT_PICT_RANGES) then
-		return GBP_EXT_PICT
-	end
-	if inRanges(cp, SPACING_MARK_RANGES) then
-		return GBP_SPACING_MARK
-	end
-	if inRanges(cp, PREPEND_RANGES) then
-		return GBP_PREPEND
-	end
-	return GBP_OTHER
-end
-
-local function utf8ByteLen(leadByte: number): number
-	if leadByte < 0x80 then
-		return 1
-	elseif leadByte < 0xE0 then
-		return 2
-	elseif leadByte < 0xF0 then
-		return 3
-	end
-	return 4
-end
-
-local function nextGraphemeEnd(str: string, startPos: number, strLen: number): number
-	local firstByte = string.byte(str, startPos)
-	if firstByte >= 0x20 and firstByte < 0x7F then
-		if startPos == strLen then
-			return startPos
-		end
-		local secondByte = string.byte(str, startPos + 1)
-		if secondByte < 0x80 then
-			return startPos
-		end
-	end
-
-	local len1 = utf8ByteLen(firstByte)
-	local cp1 = utf8.codepoint(str, startPos)
-	local prop = graphemeProperty(cp1)
-	local endPos = startPos + len1 - 1
-	local pos = startPos + len1
-
-	local riCount = 0
-	if prop == GBP_RI then
-		riCount = 1
-	end
-	local extPictState = 0
-	if prop == GBP_EXT_PICT then
-		extPictState = 1
-	end
-
-	while pos <= strLen do
-		local nextByte = string.byte(str, pos)
-		local nextLen = utf8ByteLen(nextByte)
-		local nextCp = utf8.codepoint(str, pos)
-		local nextProp = graphemeProperty(nextCp)
-
-		local shouldBreak: boolean
-		if prop == GBP_CR and nextProp == GBP_LF then
-			shouldBreak = false
-		elseif prop == GBP_CR or prop == GBP_LF or prop == GBP_CONTROL then
-			shouldBreak = true
-		elseif nextProp == GBP_CR or nextProp == GBP_LF or nextProp == GBP_CONTROL then
-			shouldBreak = true
-		elseif prop == GBP_L and (nextProp == GBP_L or nextProp == GBP_V or nextProp == GBP_LV or nextProp == GBP_LVT) then
-			shouldBreak = false
-		elseif (prop == GBP_LV or prop == GBP_V) and (nextProp == GBP_V or nextProp == GBP_T) then
-			shouldBreak = false
-		elseif (prop == GBP_LVT or prop == GBP_T) and nextProp == GBP_T then
-			shouldBreak = false
-		elseif nextProp == GBP_EXTEND or nextProp == GBP_ZWJ then
-			shouldBreak = false
-		elseif nextProp == GBP_SPACING_MARK then
-			shouldBreak = false
-		elseif prop == GBP_PREPEND then
-			shouldBreak = false
-		elseif extPictState == 2 and nextProp == GBP_EXT_PICT then
-			shouldBreak = false
-		elseif prop == GBP_RI and nextProp == GBP_RI and (riCount % 2 == 1) then
-			shouldBreak = false
-		else
-			shouldBreak = true
-		end
-
-		if shouldBreak then
-			break
-		end
-
-		if nextProp == GBP_RI then
-			riCount += 1
-		else
-			riCount = 0
-		end
-		if extPictState == 1 and nextProp == GBP_EXTEND then
-			extPictState = 1
-		elseif extPictState == 1 and nextProp == GBP_ZWJ then
-			extPictState = 2
-		elseif nextProp == GBP_EXT_PICT then
-			extPictState = 1
-		else
-			extPictState = 0
-		end
-
-		prop = nextProp
-		endPos = pos + nextLen - 1
-		pos += nextLen
-	end
-
-	return endPos
-end
-
--- String & UtfCodepoint
-
-local function stringLength(str: string): number
-	local strLen = #str
-	if strLen == 0 then
-		return 0
-	end
-	local count = 0
-	local pos = 1
-	while pos <= strLen do
-		pos = nextGraphemeEnd(str, pos, strLen) + 1
-		count += 1
-	end
-	return count
-end
-
-local function isAsciiOnly(str: string): boolean
-	for i = 1, #str do
-		if string.byte(str, i) >= 0x80 then
-			return false
-		end
-	end
-	return true
-end
-
-local function lowercase(str: string): string
-	if isAsciiOnly(str) then
-		return string.lower(str)
-	end
-	local parts: { string } = {}
-	local count = 0
-	for _, cp in utf8.codes(str) do
-		local mapped = cp
-		if cp >= 0x41 and cp <= 0x5A then
-			mapped = cp + 32
-		elseif (cp >= 0xC0 and cp <= 0xD6) or (cp >= 0xD8 and cp <= 0xDE) then
-			mapped = cp + 32
-		elseif cp >= 0x0100 and cp <= 0x0136 and cp % 2 == 0 then
-			mapped = cp + 1
-		elseif cp >= 0x0139 and cp <= 0x0147 and cp % 2 == 1 then
-			mapped = cp + 1
-		elseif cp >= 0x014A and cp <= 0x0176 and cp % 2 == 0 then
-			mapped = cp + 1
-		elseif cp == 0x0178 then
-			mapped = 0x00FF
-		elseif cp >= 0x0179 and cp <= 0x017D and cp % 2 == 1 then
-			mapped = cp + 1
-		elseif cp >= 0x0391 and cp <= 0x03AB and cp ~= 0x03A2 then
-			mapped = cp + 32
-		elseif cp >= 0x0410 and cp <= 0x042F then
-			mapped = cp + 32
-		elseif cp == 0x0401 then
-			mapped = 0x0451
-		end
-		count += 1
-		parts[count] = utf8.char(mapped)
-	end
-	return table.concat(parts)
-end
-
-local function uppercase(str: string): string
-	if isAsciiOnly(str) then
-		return string.upper(str)
-	end
-	local parts: { string } = {}
-	local count = 0
-	for _, cp in utf8.codes(str) do
-		if cp == 0x00DF then
-			count += 1
-			parts[count] = "SS"
-		else
-			local mapped = cp
-			if cp >= 0x61 and cp <= 0x7A then
-				mapped = cp - 32
-			elseif (cp >= 0xE0 and cp <= 0xF6) or (cp >= 0xF8 and cp <= 0xFE) then
-				mapped = cp - 32
-			elseif cp == 0x00FF then
-				mapped = 0x0178
-			elseif cp >= 0x0101 and cp <= 0x0137 and cp % 2 == 1 then
-				mapped = cp - 1
-			elseif cp >= 0x013A and cp <= 0x0148 and cp % 2 == 0 then
-				mapped = cp - 1
-			elseif cp >= 0x014B and cp <= 0x0177 and cp % 2 == 1 then
-				mapped = cp - 1
-			elseif cp >= 0x017A and cp <= 0x017E and cp % 2 == 0 then
-				mapped = cp - 1
-			elseif cp >= 0x03B1 and cp <= 0x03CB and cp ~= 0x03C2 then
-				mapped = cp - 32
-			elseif cp == 0x03C2 then
-				mapped = 0x03A3
-			elseif cp >= 0x0430 and cp <= 0x044F then
-				mapped = cp - 32
-			elseif cp == 0x0451 then
-				mapped = 0x0401
-			end
-			count += 1
-			parts[count] = utf8.char(mapped)
-		end
-	end
-	return table.concat(parts)
-end
-
-local function lessThan(a: string, b: string): boolean
-	return a < b
-end
-
-local function stringGraphemeSlice(str: string, idx: number, len: number): string
-	local strLen = #str
-	if len <= 0 or idx < 0 or strLen == 0 then
-		return ""
-	end
-	local pos = 1
-	local skipped = 0
-	while skipped < idx and pos <= strLen do
-		pos = nextGraphemeEnd(str, pos, strLen) + 1
-		skipped += 1
-	end
-	if pos > strLen then
-		return ""
-	end
-	local sliceStart = pos
-	local taken = 0
-	local sliceEnd = sliceStart - 1
-	while taken < len and pos <= strLen do
-		sliceEnd = nextGraphemeEnd(str, pos, strLen)
-		pos = sliceEnd + 1
-		taken += 1
-	end
-	return string.sub(str, sliceStart, sliceEnd)
-end
-
-local function stringByteSlice(str: string, index: number, len: number): string
-	if len <= 0 then
-		return ""
-	end
-	local strLen = #str
-	local startIdx = index
-	if startIdx < 0 then
-		startIdx = strLen + startIdx
-		if startIdx < 0 then
-			startIdx = 0
-		end
-	end
-	if startIdx >= strLen then
-		return ""
-	end
-	return string.sub(str, startIdx + 1, startIdx + len)
-end
-
-local function cropString(str: string, substring: string): string
-	if substring == "" then
-		return str
-	end
-	local found = string.find(str, substring, 1, true)
-	if found == nil then
-		return str
-	end
-	return string.sub(str, found)
-end
-
-local function containsString(haystack: string, needle: string): boolean
-	if needle == "" then
-		return true
-	end
-	return string.find(haystack, needle, 1, true) ~= nil
-end
-
-local function startsWith(haystack: string, needle: string): boolean
-	if needle == "" then
-		return true
-	end
-	return string.sub(haystack, 1, #needle) == needle
-end
-
-local function endsWith(haystack: string, needle: string): boolean
-	local needleLen = #needle
-	if needleLen == 0 then
-		return true
-	end
-	local haystackLen = #haystack
-	if needleLen > haystackLen then
-		return false
-	end
-	return string.sub(haystack, haystackLen - needleLen + 1) == needle
-end
-
-local function stringRemovePrefix(str: string, prefix: string): string
-	if startsWith(str, prefix) then
-		return string.sub(str, #prefix + 1)
-	end
-	return str
-end
-
-local function stringRemoveSuffix(str: string, suffix: string): string
-	if endsWith(str, suffix) then
-		return string.sub(str, 1, #str - #suffix)
-	end
-	return str
-end
-
-local function splitOnce(haystack: string, needle: string): any
-	if needle == "" then
-		return okResult({ "", haystack })
-	end
-	local startPos, endPos = string.find(haystack, needle, 1, true)
-	if startPos == nil or endPos == nil then
-		return ERROR_NIL
-	end
-	return okResult({ string.sub(haystack, 1, startPos - 1), string.sub(haystack, endPos + 1) })
-end
-
--- Unicode Pattern_White_Space (UAX #31) matching gleam_stdlib.mjs.
-local PATTERN_WHITESPACE: { [number]: boolean } = {
-	[0x0009] = true,
-	[0x000A] = true,
-	[0x000B] = true,
-	[0x000C] = true,
-	[0x000D] = true,
-	[0x0020] = true,
-	[0x0085] = true,
-	[0x200E] = true,
-	[0x200F] = true,
-	[0x2028] = true,
-	[0x2029] = true,
-}
-
-local function trimStart(str: string): string
-	local strLen = #str
-	local pos = 1
-	while pos <= strLen do
-		local cp = utf8.codepoint(str, pos)
-		if not PATTERN_WHITESPACE[cp] then
-			return string.sub(str, pos)
-		end
-		pos += utf8ByteLen(string.byte(str, pos))
-	end
-	return ""
-end
-
-local function trimEnd(str: string): string
-	local endPos = #str
-	while endPos >= 1 do
-		local startPos = endPos
-		while startPos > 1 and bit32.band(string.byte(str, startPos), 0xC0) == 0x80 do
-			startPos -= 1
-		end
-		local cp = utf8.codepoint(str, startPos)
-		if not PATTERN_WHITESPACE[cp] then
-			return string.sub(str, 1, endPos)
-		end
-		endPos = startPos - 1
-	end
-	return ""
-end
-
-local function popGrapheme(str: string): any
-	local strLen = #str
-	if strLen == 0 then
-		return ERROR_NIL
-	end
-	local endPos = nextGraphemeEnd(str, 1, strLen)
-	return okResult({ string.sub(str, 1, endPos), string.sub(str, endPos + 1) })
-end
-
-local function graphemes(str: string): any
-	local strLen = #str
-	if strLen == 0 then
-		return nil
-	end
-	local parts: { string } = {}
-	local count = 0
-	local pos = 1
-	while pos <= strLen do
-		local endPos = nextGraphemeEnd(str, pos, strLen)
-		count += 1
-		parts[count] = string.sub(str, pos, endPos)
-		pos = endPos + 1
-	end
-	return arrayToList(parts, count)
-end
-
-local CodepointMeta = {
-	__gleam_kind = "utf_codepoint",
-	__gleam_hash = function(cp: { value: number }): number
-		return cp.value
-	end,
-	__eq = function(left: { value: number }, right: { value: number }): boolean
-		return left.value == right.value
-	end,
-}
-
-local function codepoint(intValue: number): any
-	return setmetatable({ value = intValue }, CodepointMeta)
-end
-
-local function stringToCodepointIntegerList(str: string): any
-	local items: { number } = {}
-	local count = 0
-	for _, cp in utf8.codes(str) do
-		count += 1
-		items[count] = cp
-	end
-	return arrayToList(items, count)
-end
-
-local function utfCodepointListToString(list: any): string
-	local parts: { string } = {}
-	local count = 0
-	local current = list
-	while current ~= nil do
-		count += 1
-		parts[count] = utf8.char(current.first.value)
-		current = current.rest
-	end
-	return table.concat(parts)
-end
-
-local function utfCodepointToInt(cp: { value: number }): number
-	return cp.value
-end
-
-local function byteSize(str: string): number
-	return #str
-end
-
--- StringTree (represented directly as Luau strings)
-
-local function stringAdd(a: string, b: string): string
-	return a .. b
-end
-
-local function stringConcat(list: any): string
-	local parts: { string } = {}
-	local count = 0
-	local current = list
-	while current ~= nil do
-		count += 1
-		parts[count] = current.first
-		current = current.rest
-	end
-	return table.concat(parts)
-end
-
-local function stringSplit(str: string, pattern: string): any
-	if pattern == "" then
-		return graphemes(str)
-	end
-	local parts: { string } = {}
-	local count = 0
-	local pos = 1
-	local strLen = #str
-	while true do
-		local startPos, endPos = string.find(str, pattern, pos, true)
-		if startPos == nil or endPos == nil then
-			count += 1
-			parts[count] = string.sub(str, pos, strLen)
-			break
-		end
-		count += 1
-		parts[count] = string.sub(str, pos, startPos - 1)
-		pos = endPos + 1
-	end
-	return arrayToList(parts, count)
-end
-
-local function stringReplace(str: string, target: string, substitute: string): string
-	if target == "" then
-		local parts: { string } = { substitute }
-		local count = 1
-		for _, cp in utf8.codes(str) do
-			count += 1
-			parts[count] = utf8.char(cp)
-			count += 1
-			parts[count] = substitute
-		end
-		return table.concat(parts)
-	end
-	local parts: { string } = {}
-	local count = 0
-	local pos = 1
-	local strLen = #str
-	while true do
-		local startPos, endPos = string.find(str, target, pos, true)
-		if startPos == nil or endPos == nil then
-			count += 1
-			parts[count] = string.sub(str, pos, strLen)
-			break
-		end
-		count += 1
-		parts[count] = string.sub(str, pos, startPos - 1)
-		count += 1
-		parts[count] = substitute
-		pos = endPos + 1
-	end
-	return table.concat(parts)
-end
-
--- URI
-
-local function popCodeunit(str: string): { any }
-	return { string.byte(str, 1) or 0, string.sub(str, 2) }
-end
-
-local function stringCodeunitSlice(str: string, from: number, len: number): string
-	if len <= 0 then
-		return ""
-	end
-	return string.sub(str, from + 1, from + len)
-end
-
-local function isUnencodedUriByte(byte: number): boolean
-	-- Matches JS encodeURIComponent(s).replaceAll("%2B", "+").
-	return (byte >= 65 and byte <= 90)
-		or (byte >= 97 and byte <= 122)
-		or (byte >= 48 and byte <= 57)
-		or byte == 45 -- -
-		or byte == 95 -- _
-		or byte == 46 -- .
-		or byte == 33 -- !
-		or byte == 126 -- ~
-		or byte == 42 -- *
-		or byte == 39 -- '
-		or byte == 40 -- (
-		or byte == 41 -- )
-		or byte == 43 -- +
-end
-
-local function percentEncode(str: string): string
-	local len = #str
-	local parts: { string } = {}
-	local count = 0
-	for i = 1, len do
-		local byte = string.byte(str, i)
-		count += 1
-		if isUnencodedUriByte(byte) then
-			parts[count] = string.char(byte)
-		else
-			parts[count] = string.format("%%%02X", byte)
-		end
-	end
-	return table.concat(parts)
-end
-
-local function decodePercentBytes(str: string): string?
-	local len = #str
-	local parts: { string } = {}
-	local count = 0
-	local i = 1
-	while i <= len do
-		local byte = string.byte(str, i)
-		if byte == 37 then -- %
-			if i + 2 > len then
-				return nil
-			end
-			local hi = digitValue(string.byte(str, i + 1))
-			local lo = digitValue(string.byte(str, i + 2))
-			if hi < 0 or hi > 15 or lo < 0 or lo > 15 then
-				return nil
-			end
-			count += 1
-			parts[count] = string.char(hi * 16 + lo)
-			i += 3
-		else
-			count += 1
-			parts[count] = string.char(byte)
-			i += 1
-		end
-	end
-	local decoded = table.concat(parts)
-	if utf8.len(decoded) == nil then
-		return nil
-	end
-	return decoded
-end
-
-local function percentDecode(str: string): any
-	local decoded = decodePercentBytes(str)
-	if decoded == nil then
-		return ERROR_NIL
-	end
-	return okResult(decoded)
-end
-
-local function parseQuery(query: string): any
-	if query == "" then
-		return okResult(nil)
-	end
-	local pairsList: { any } = {}
-	local pairCount = 0
-	local pos = 1
-	local queryLen = #query
-	while true do
-		local ampPos = string.find(query, "&", pos, true)
-		local section: string
-		if ampPos == nil then
-			section = string.sub(query, pos, queryLen)
-		else
-			section = string.sub(query, pos, ampPos - 1)
-		end
-
-		local eqPos = string.find(section, "=", 1, true)
-		local rawKey: string
-		local rawValue: string
-		if eqPos == nil then
-			rawKey = section
-			rawValue = ""
-		else
-			rawKey = string.sub(section, 1, eqPos - 1)
-			rawValue = string.sub(section, eqPos + 1)
-		end
-
-		if rawKey ~= "" then
-			local decodedKey = decodePercentBytes(stringReplace(rawKey, "+", " "))
-			if decodedKey == nil then
-				return ERROR_NIL
-			end
-			local decodedValue = decodePercentBytes(stringReplace(rawValue, "+", " "))
-			if decodedValue == nil then
-				return ERROR_NIL
-			end
-			pairCount += 1
-			pairsList[pairCount] = { decodedKey, decodedValue }
-		end
-
-		if ampPos == nil then
-			break
-		end
-		pos = ampPos + 1
-	end
-	return okResult(arrayToList(pairsList, pairCount))
-end
-
--- BitArray
+-- BitArray representation shared with inspect and dynamic decoding
 
 type BitArray = {
 	buf: buffer,
@@ -1373,463 +454,16 @@ local function bitArraysEqual(left: any, right: any): boolean
 	return true
 end
 
-local BitArrayMeta = {
+local BitArrayMeta = table.freeze({
 	__gleam_kind = "bit_array",
 	__eq = bitArraysEqual,
-}
+})
 
-local EMPTY_BIT_ARRAY: BitArray = setmetatable({
+local EMPTY_BIT_ARRAY: BitArray = table.freeze(setmetatable({
 	buf = buffer.create(0),
 	bit_size = 0,
 	bit_offset = 0,
-}, BitArrayMeta) :: any
-
-local function bitArrayFromString(str: string): BitArray
-	local len = #str
-	if len == 0 then
-		return EMPTY_BIT_ARRAY
-	end
-	return setmetatable({
-		buf = buffer.fromstring(str),
-		bit_size = len * 8,
-		bit_offset = 0,
-	}, BitArrayMeta) :: any
-end
-
-local function bitArrayBitSize(bits: BitArray): number
-	return bits.bit_size
-end
-
-local function bitArrayByteSize(bits: BitArray): number
-	return math.floor((bits.bit_size + 7) / 8)
-end
-
-local function bitArraySlice(bits: BitArray, position: number, length: number): any
-	local startByte = math.min(position, position + length)
-	local stopByte = math.max(position, position + length)
-	if startByte < 0 or stopByte * 8 > bits.bit_size then
-		return ERROR_NIL
-	end
-	if startByte == stopByte then
-		return okResult(EMPTY_BIT_ARRAY)
-	end
-	local startBit = startByte * 8
-	local endBit = stopByte * 8
-	if startBit == 0 and endBit == bits.bit_size then
-		return okResult(bits)
-	end
-	return okResult(setmetatable({
-		buf = bits.buf,
-		bit_size = endBit - startBit,
-		bit_offset = bits.bit_offset + startBit,
-	}, BitArrayMeta))
-end
-
-local function isValidUtf8Buffer(buf: buffer, byteStart: number, byteLen: number): boolean
-	local i = byteStart
-	local stop = byteStart + byteLen
-	while i < stop do
-		local b0 = buffer.readu8(buf, i)
-		if b0 < 0x80 then
-			i += 1
-		elseif b0 >= 0xC2 and b0 <= 0xDF then
-			if i + 1 >= stop then
-				return false
-			end
-			local b1 = buffer.readu8(buf, i + 1)
-			if b1 < 0x80 or b1 > 0xBF then
-				return false
-			end
-			i += 2
-		elseif b0 >= 0xE0 and b0 <= 0xEF then
-			if i + 2 >= stop then
-				return false
-			end
-			local b1 = buffer.readu8(buf, i + 1)
-			local b2 = buffer.readu8(buf, i + 2)
-			if b2 < 0x80 or b2 > 0xBF then
-				return false
-			end
-			if b0 == 0xE0 then
-				if b1 < 0xA0 or b1 > 0xBF then
-					return false
-				end
-			elseif b0 == 0xED then
-				if b1 < 0x80 or b1 > 0x9F then
-					return false
-				end
-			elseif b1 < 0x80 or b1 > 0xBF then
-				return false
-			end
-			i += 3
-		elseif b0 >= 0xF0 and b0 <= 0xF4 then
-			if i + 3 >= stop then
-				return false
-			end
-			local b1 = buffer.readu8(buf, i + 1)
-			local b2 = buffer.readu8(buf, i + 2)
-			local b3 = buffer.readu8(buf, i + 3)
-			if b2 < 0x80 or b2 > 0xBF or b3 < 0x80 or b3 > 0xBF then
-				return false
-			end
-			if b0 == 0xF0 then
-				if b1 < 0x90 or b1 > 0xBF then
-					return false
-				end
-			elseif b0 == 0xF4 then
-				if b1 < 0x80 or b1 > 0x8F then
-					return false
-				end
-			elseif b1 < 0x80 or b1 > 0xBF then
-				return false
-			end
-			i += 4
-		else
-			return false
-		end
-	end
-	return true
-end
-
-local function bitArrayToString(bits: BitArray): any
-	if bits.bit_size % 8 ~= 0 then
-		return ERROR_NIL
-	end
-	local byteLen = bits.bit_size / 8
-	if byteLen == 0 then
-		return okResult("")
-	end
-	if bits.bit_offset % 8 == 0 then
-		local byteStart = bits.bit_offset / 8
-		if not isValidUtf8Buffer(bits.buf, byteStart, byteLen) then
-			return ERROR_NIL
-		end
-		return okResult(buffer.readstring(bits.buf, byteStart, byteLen))
-	end
-	local aligned = buffer.create(byteLen)
-	for i = 0, byteLen - 1 do
-		buffer.writeu8(aligned, i, bitArrayByteAt(bits, i))
-	end
-	if not isValidUtf8Buffer(aligned, 0, byteLen) then
-		return ERROR_NIL
-	end
-	return okResult(buffer.tostring(aligned))
-end
-
-local function bitArrayAppendBits(
-	out: buffer,
-	cursor: number,
-	srcBuf: buffer,
-	srcBitOffset: number,
-	srcBitSize: number
-): number
-	if srcBitSize <= 0 then
-		return cursor
-	end
-	local cursorBitOff = cursor % 8
-	local srcBitOff = srcBitOffset % 8
-	if cursorBitOff == 0 and srcBitOff == 0 then
-		local wholeBytes = math.floor(srcBitSize / 8)
-		local dstByte = cursor / 8
-		local srcByte = srcBitOffset / 8
-		if wholeBytes > 0 then
-			buffer.copy(out, dstByte, srcBuf, srcByte, wholeBytes)
-		end
-		local trailing = srcBitSize % 8
-		if trailing ~= 0 then
-			local unused = 8 - trailing
-			local b = buffer.readu8(srcBuf, srcByte + wholeBytes)
-			b = bit32.band(bit32.lshift(bit32.rshift(b, unused), unused), 0xFF)
-			buffer.writeu8(out, dstByte + wholeBytes, b)
-		end
-		return cursor + srcBitSize
-	end
-
-	local remaining = srcBitSize
-	local srcByteStart = math.floor(srcBitOffset / 8)
-	local srcBufLen = buffer.len(srcBuf)
-	local byteCount = math.floor((srcBitSize + 7) / 8)
-	local outByte = math.floor(cursor / 8)
-	local highBits = cursor % 8
-	local lowBits = 8 - highBits
-
-	for i = 0, byteCount - 1 do
-		local byte: number
-		if srcBitOff == 0 then
-			byte = buffer.readu8(srcBuf, srcByteStart + i)
-		else
-			local idx = srcByteStart + i
-			local hi = bit32.band(bit32.lshift(buffer.readu8(srcBuf, idx), srcBitOff), 0xFF)
-			local lo = 0
-			if idx + 1 < srcBufLen then
-				lo = bit32.rshift(buffer.readu8(srcBuf, idx + 1), 8 - srcBitOff)
-			end
-			byte = bit32.bor(hi, lo)
-		end
-
-		if remaining < 8 then
-			local unused = 8 - remaining
-			byte = bit32.band(bit32.lshift(bit32.rshift(byte, unused), unused), 0xFF)
-		end
-
-		local curVal = buffer.readu8(out, outByte)
-		buffer.writeu8(out, outByte, bit32.bor(curVal, bit32.rshift(byte, highBits)))
-
-		local writtenHi = if remaining < lowBits then remaining else lowBits
-		remaining -= writtenHi
-		cursor += writtenHi
-		if remaining == 0 then
-			break
-		end
-
-		outByte += 1
-		buffer.writeu8(out, outByte, bit32.band(bit32.lshift(byte, lowBits), 0xFF))
-		local writtenLo = if remaining < highBits then remaining else highBits
-		remaining -= writtenLo
-		cursor += writtenLo
-	end
-	return cursor
-end
-
-local function bitArrayConcat(list: any): BitArray
-	local items: { BitArray } = {}
-	local count = 0
-	local totalBits = 0
-	local current = list
-	while current ~= nil do
-		local item: BitArray = current.first
-		count += 1
-		items[count] = item
-		totalBits += item.bit_size
-		current = current.rest
-	end
-	if count == 0 or totalBits == 0 then
-		return EMPTY_BIT_ARRAY
-	end
-	if count == 1 then
-		return items[1]
-	end
-	local out = buffer.create(math.floor((totalBits + 7) / 8))
-	local cursor = 0
-	for i = 1, count do
-		local item = items[i]
-		cursor = bitArrayAppendBits(out, cursor, item.buf, item.bit_offset, item.bit_size)
-	end
-	return setmetatable({
-		buf = out,
-		bit_size = totalBits,
-		bit_offset = 0,
-	}, BitArrayMeta) :: any
-end
-
-local B64_ALPHABET = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/"
-local B64_ENCODE: { [number]: number } = {}
-local B64_DECODE: { [number]: number } = {}
-for idx = 0, 63 do
-	local code = string.byte(B64_ALPHABET, idx + 1)
-	B64_ENCODE[idx] = code
-	B64_DECODE[code] = idx
-end
-
-local function paddedLogicalByte(bits: BitArray, index: number, byteSize: number, trailing: number): number
-	if index >= byteSize then
-		return 0
-	end
-	local b = bitArrayByteAt(bits, index)
-	if index == byteSize - 1 and trailing ~= 0 then
-		local unused = 8 - trailing
-		b = bit32.band(bit32.lshift(bit32.rshift(b, unused), unused), 0xFF)
-	end
-	return b
-end
-
-local function base64Encode(bits: BitArray, padding: boolean): string
-	local byteSize = math.floor((bits.bit_size + 7) / 8)
-	if byteSize == 0 then
-		return ""
-	end
-	local trailing = bits.bit_size % 8
-	local rem = byteSize % 3
-	local unpaddedLen = math.floor(byteSize / 3) * 4 + (if rem == 0 then 0 else rem + 1)
-	local paddedLen = math.ceil(byteSize / 3) * 4
-	local outLen = if padding then paddedLen else unpaddedLen
-	local out = buffer.create(outLen)
-
-	local outIdx = 0
-	for j = 0, byteSize - 1, 3 do
-		local b0 = paddedLogicalByte(bits, j, byteSize, trailing)
-		local b1 = paddedLogicalByte(bits, j + 1, byteSize, trailing)
-		local b2 = paddedLogicalByte(bits, j + 2, byteSize, trailing)
-		local triple = b0 * 65536 + b1 * 256 + b2
-
-		buffer.writeu8(out, outIdx, B64_ENCODE[bit32.rshift(triple, 18)])
-		buffer.writeu8(out, outIdx + 1, B64_ENCODE[bit32.band(bit32.rshift(triple, 12), 0x3F)])
-		if outIdx + 2 < unpaddedLen then
-			buffer.writeu8(out, outIdx + 2, B64_ENCODE[bit32.band(bit32.rshift(triple, 6), 0x3F)])
-		elseif padding then
-			buffer.writeu8(out, outIdx + 2, 61)
-		end
-		if outIdx + 3 < unpaddedLen then
-			buffer.writeu8(out, outIdx + 3, B64_ENCODE[bit32.band(triple, 0x3F)])
-		elseif padding then
-			buffer.writeu8(out, outIdx + 3, 61)
-		end
-		outIdx += 4
-	end
-	return buffer.tostring(out)
-end
-
-local function base64Decode(encoded: string): any
-	local rawLen = #encoded
-	local chars: { number } = table.create(rawLen)
-	local count = 0
-	for i = 1, rawLen do
-		local byte = string.byte(encoded, i)
-		if byte ~= 32 and byte ~= 9 and byte ~= 10 and byte ~= 12 and byte ~= 13 then
-			count += 1
-			chars[count] = byte
-		end
-	end
-	if count == 0 then
-		return okResult(EMPTY_BIT_ARRAY)
-	end
-	if count % 4 == 1 then
-		return ERROR_NIL
-	end
-
-	local dataLen = count
-	if count % 4 == 0 and chars[dataLen] == 61 then
-		dataLen -= 1
-		if dataLen > 0 and chars[dataLen] == 61 then
-			dataLen -= 1
-		end
-	end
-	if dataLen % 4 == 1 then
-		return ERROR_NIL
-	end
-
-	local rem = dataLen % 4
-	local fullGroups = math.floor(dataLen / 4)
-	local outLen = fullGroups * 3 + (if rem == 2 then 1 elseif rem == 3 then 2 else 0)
-	local out = buffer.create(outLen)
-	local outIdx = 0
-
-	for g = 0, fullGroups - 1 do
-		local base = g * 4
-		local a = B64_DECODE[chars[base + 1]]
-		local b = B64_DECODE[chars[base + 2]]
-		local c = B64_DECODE[chars[base + 3]]
-		local d = B64_DECODE[chars[base + 4]]
-		if a == nil or b == nil or c == nil or d == nil then
-			return ERROR_NIL
-		end
-		local triple = a * 262144 + b * 4096 + c * 64 + d
-		buffer.writeu8(out, outIdx, bit32.rshift(triple, 16))
-		buffer.writeu8(out, outIdx + 1, bit32.band(bit32.rshift(triple, 8), 0xFF))
-		buffer.writeu8(out, outIdx + 2, bit32.band(triple, 0xFF))
-		outIdx += 3
-	end
-
-	if rem == 2 then
-		local base = fullGroups * 4
-		local a = B64_DECODE[chars[base + 1]]
-		local b = B64_DECODE[chars[base + 2]]
-		if a == nil or b == nil then
-			return ERROR_NIL
-		end
-		buffer.writeu8(out, outIdx, bit32.bor(bit32.lshift(a, 2), bit32.rshift(b, 4)))
-	elseif rem == 3 then
-		local base = fullGroups * 4
-		local a = B64_DECODE[chars[base + 1]]
-		local b = B64_DECODE[chars[base + 2]]
-		local c = B64_DECODE[chars[base + 3]]
-		if a == nil or b == nil or c == nil then
-			return ERROR_NIL
-		end
-		buffer.writeu8(out, outIdx, bit32.bor(bit32.lshift(a, 2), bit32.rshift(b, 4)))
-		buffer.writeu8(out, outIdx + 1, bit32.bor(bit32.lshift(bit32.band(b, 0x0F), 4), bit32.rshift(c, 2)))
-	end
-
-	return okResult(setmetatable({
-		buf = out,
-		bit_size = outLen * 8,
-		bit_offset = 0,
-	}, BitArrayMeta))
-end
-
-local HEX_ENCODE: { [number]: number } = {}
-for idx = 0, 15 do
-	HEX_ENCODE[idx] = string.byte(BASE_DIGITS, idx + 1)
-end
-
-local function base16Encode(bits: BitArray): string
-	local byteSize = math.floor((bits.bit_size + 7) / 8)
-	if byteSize == 0 then
-		return ""
-	end
-	local trailing = bits.bit_size % 8
-	local out = buffer.create(byteSize * 2)
-	for i = 0, byteSize - 1 do
-		local b = paddedLogicalByte(bits, i, byteSize, trailing)
-		buffer.writeu8(out, i * 2, HEX_ENCODE[bit32.rshift(b, 4)])
-		buffer.writeu8(out, i * 2 + 1, HEX_ENCODE[bit32.band(b, 0x0F)])
-	end
-	return buffer.tostring(out)
-end
-
-local function base16Decode(encoded: string): any
-	local len = #encoded
-	if len % 2 ~= 0 then
-		return ERROR_NIL
-	end
-	if len == 0 then
-		return okResult(EMPTY_BIT_ARRAY)
-	end
-	local byteLen = len / 2
-	local out = buffer.create(byteLen)
-	for i = 0, byteLen - 1 do
-		local hi = digitValue(string.byte(encoded, i * 2 + 1))
-		local lo = digitValue(string.byte(encoded, i * 2 + 2))
-		if hi < 0 or hi > 15 or lo < 0 or lo > 15 then
-			return ERROR_NIL
-		end
-		buffer.writeu8(out, i, hi * 16 + lo)
-	end
-	return okResult(setmetatable({
-		buf = out,
-		bit_size = byteLen * 8,
-		bit_offset = 0,
-	}, BitArrayMeta))
-end
-
-local function bitArrayToIntAndSize(bits: BitArray): { number }
-	local trailing = bits.bit_size % 8
-	local unused = if trailing == 0 then 0 else 8 - trailing
-	return { bit32.rshift(bitArrayByteAt(bits, 0), unused), bits.bit_size }
-end
-
-local function bitArrayStartsWith(bits: BitArray, prefix: BitArray): boolean
-	if prefix.bit_size > bits.bit_size then
-		return false
-	end
-	local wholeBytes = math.floor(prefix.bit_size / 8)
-	for i = 0, wholeBytes - 1 do
-		if bitArrayByteAt(bits, i) ~= bitArrayByteAt(prefix, i) then
-			return false
-		end
-	end
-	local trailing = prefix.bit_size % 8
-	if trailing ~= 0 then
-		local unused = 8 - trailing
-		if
-			bit32.rshift(bitArrayByteAt(bits, wholeBytes), unused)
-			~= bit32.rshift(bitArrayByteAt(prefix, wholeBytes), unused)
-		then
-			return false
-		end
-	end
-	return true
-end
+}, BitArrayMeta)) :: any
 
 local function inspectBitArray(bits: BitArray): string
 	local bitSize = bits.bit_size
@@ -1898,14 +532,44 @@ end
 
 local inspectValue: (value: any, shape: any, seen: { [any]: boolean }) -> string
 
-local function maxPositiveIntegerKey(tbl: { [any]: any }): number
-	local maxIdx = 0
-	for k in next, tbl do
-		if type(k) == "number" and k >= 1 and math.floor(k) == k and k > maxIdx then
-			maxIdx = k
+-- A variants shape is { "variants", variant... } and each variant is
+-- { name, fieldCount, key1, shape1, key2, shape2, ... }, where a key is a
+-- field label or the position of an unlabelled field.
+local function findVariantShape(shape: any, name: string): any
+	for i = 2, #shape do
+		local variant = shape[i]
+		if type(variant) == "table" and variant[1] == name then
+			return variant
 		end
 	end
-	return maxIdx
+	return nil
+end
+
+-- Without a shape the field order of labelled fields is unknown, so unlabelled
+-- fields print by position, with Nil for a position a Nil field left empty,
+-- and labelled fields follow by label.
+local function inspectUnshapedVariant(name: string, value: any, seen: { [any]: boolean }): string
+	local lastPosition = 0
+	local labels: { string } = {}
+	for key in next, value do
+		if type(key) == "number" then
+			lastPosition = math.max(lastPosition, key)
+		elseif key ~= "Variant" then
+			table.insert(labels, key)
+		end
+	end
+	table.sort(labels)
+	local fields: { string } = {}
+	for position = 1, lastPosition do
+		table.insert(fields, inspectValue(rawget(value, position), nil, seen))
+	end
+	for _, label in labels do
+		table.insert(fields, label .. ": " .. inspectValue(rawget(value, label), nil, seen))
+	end
+	if #fields == 0 then
+		return name
+	end
+	return name .. "(" .. table.concat(fields, ", ") .. ")"
 end
 
 local function inspectList(list: any, elementShape: any, seen: { [any]: boolean }): string
@@ -1916,8 +580,8 @@ local function inspectList(list: any, elementShape: any, seen: { [any]: boolean 
 	local cellCount = 0
 	local current: any = list
 
-	while current ~= nil do
-		if type(current) ~= "table" or getmetatable(current) ~= nil then
+	while current ~= nil and not isEmptyList(current) do
+		if type(current) ~= "table" or getmetatable(current) ~= nil or rawget(current, "rest") == nil then
 			count += 1
 			listParts[count] = inspectValue(current, nil, seen)
 			charParts = nil
@@ -1970,9 +634,6 @@ inspectValue = function(value: any, shape: any, seen: { [any]: boolean }): strin
 		return "False"
 	end
 	if value == nil then
-		if head == "list" then
-			return "[]"
-		end
 		return "Nil"
 	end
 	local kind = type(value)
@@ -1991,7 +652,11 @@ inspectValue = function(value: any, shape: any, seen: { [any]: boolean }): strin
 			local arity = debug.info(value, "a")
 			if type(arity) == "number" then
 				for i = 1, arity do
-					args[i] = string.char(96 + i)
+					if i <= 26 then
+						args[i] = string.char(96 + i)
+					else
+						args[i] = "a" .. tostring(i)
+					end
 				end
 			end
 		end
@@ -2002,43 +667,64 @@ inspectValue = function(value: any, shape: any, seen: { [any]: boolean }): strin
 	end
 
 	local mt = getmetatable(value)
+	local isVariant = false
 	if mt ~= nil then
-		local gleamKind = (mt :: any).__gleam_kind
+		local gleamKind = readGleamKind(mt)
+		if gleamKind == "empty_list" then
+			return "[]"
+		end
 		if gleamKind == "utf_codepoint" then
 			return "//utfcodepoint(" .. utf8.char(value.value) .. ")"
 		end
 		if gleamKind == "bit_array" then
 			return inspectBitArray(value)
 		end
-		if seen[value] then
-			return "//js(circular reference)"
-		end
-		seen[value] = true
-		local printed: string
-		if gleamKind == "dict" then
-			local entries: { string } = {}
-			local entryCount = 0
-			local foldDict = (mt :: any).__gleam_dict_fold
-			foldDict(value, nil, function(_acc: any, k: any, v: any): any
-				entryCount += 1
-				entries[entryCount] = "#(" .. inspectValue(k, nil, seen) .. ", " .. inspectValue(v, nil, seen) .. ")"
-				return nil
-			end)
-			printed = "dict.from_list([" .. table.concat(entries, ", ") .. "])"
-		elseif gleamKind == "array" then
-			local elems: { string } = {}
-			for i = 1, value.__gleam_len do
-				elems[i] = inspectValue(decodeNil(value.__gleam_items[i]), nil, seen)
-			end
-			printed = "#(" .. table.concat(elems, ", ") .. ")"
+		if gleamKind == "variant" then
+			isVariant = true
 		else
-			printed = "//luau(" .. tostring(value) .. ")"
+			if seen[value] then
+				return "//js(circular reference)"
+			end
+			seen[value] = true
+			local printed: string
+			if gleamKind == "dict" then
+				local entries: { string } = {}
+				local entryCount = 0
+				local foldDict = rawget(mt, "__gleam_dict_fold")
+				foldDict(value, nil, function(_acc: any, k: any, v: any): any
+					entryCount += 1
+					entries[entryCount] = "#(" .. inspectValue(k, nil, seen) .. ", " .. inspectValue(v, nil, seen) .. ")"
+					return nil
+				end)
+				printed = "dict.from_list([" .. table.concat(entries, ", ") .. "])"
+			elseif gleamKind == "array" then
+				local len = rawget(value, "__gleam_len")
+				local items = rawget(value, "__gleam_items")
+				local elems: { string } = table.create(len)
+				for i = 1, len do
+					elems[i] = inspectValue(rawget(items, i), nil, seen)
+				end
+				printed = "#(" .. table.concat(elems, ", ") .. ")"
+			elseif gleamKind == "tuple" then
+				local tupleLen = rawget(mt, "__gleam_len")
+				local elems: { string } = table.create(tupleLen)
+				for i = 1, tupleLen do
+					local elemShape: any = nil
+					if type(head) == "number" then
+						elemShape = shape[i + 1]
+					end
+					elems[i] = inspectValue(rawget(value, i), elemShape, seen)
+				end
+				printed = "#(" .. table.concat(elems, ", ") .. ")"
+			else
+				printed = "//luau(" .. tostring(value) .. ")"
+			end
+			seen[value] = nil
+			return printed
 		end
-		seen[value] = nil
-		return printed
 	end
 
-	if head == "list" or isConsCell(value) then
+	if not isVariant and (head == "list" or isProperConsList(value)) then
 		local elementShape: any = nil
 		if head == "list" then
 			elementShape = shape[2]
@@ -2052,12 +738,12 @@ inspectValue = function(value: any, shape: any, seen: { [any]: boolean }): strin
 	seen[value] = true
 
 	local printed: string
-	local tag = rawget(value, "gleam_tag")
-	if tag ~= nil then
-		local variant: any = nil
-		if head == "variants" then
-			variant = shape[tag + 2]
-		end
+	local tag = rawget(value, "Variant")
+	local variant: any = nil
+	if head == "variants" and type(tag) == "string" then
+		variant = findVariantShape(shape, tag)
+	end
+	if type(tag) == "string" and (isVariant or variant ~= nil) then
 		if variant ~= nil then
 			local variantName: string = variant[1]
 			local arity: number = variant[2]
@@ -2066,38 +752,39 @@ inspectValue = function(value: any, shape: any, seen: { [any]: boolean }): strin
 			else
 				local fields: { string } = {}
 				for i = 1, arity do
-					fields[i] = inspectValue(rawget(value, i), variant[i + 2], seen)
+					fields[i] = inspectValue(rawget(value, variant[i * 2 + 1]), variant[i * 2 + 2], seen)
 				end
 				printed = variantName .. "(" .. table.concat(fields, ", ") .. ")"
 			end
 		else
-			local maxIdx = maxPositiveIntegerKey(value)
-			if maxIdx == 0 then
-				printed = "Variant(" .. tostring(tag) .. ")"
-			else
-				local fields: { string } = {}
-				for i = 1, maxIdx do
-					fields[i] = inspectValue(rawget(value, i), nil, seen)
-				end
-				printed = "Variant(" .. tostring(tag) .. ", " .. table.concat(fields, ", ") .. ")"
-			end
+			printed = inspectUnshapedVariant(tag, value, seen)
 		end
 	else
-		local count: number
 		if type(head) == "number" then
-			count = head
-		else
-			count = maxPositiveIntegerKey(value)
-		end
-		local elems: { string } = {}
-		for i = 1, count do
-			local elementShape: any = nil
-			if type(head) == "number" then
-				elementShape = shape[i + 1]
+			local elems: { string } = table.create(head)
+			for i = 1, head do
+				elems[i] = inspectValue(rawget(value, i), shape[i + 1], seen)
 			end
-			elems[i] = inspectValue(rawget(value, i), elementShape, seen)
+			printed = "#(" .. table.concat(elems, ", ") .. ")"
+		else
+			local isDense, denseLen = isPlainDenseArray(value)
+			if isDense then
+				local elems: { string } = table.create(denseLen)
+				for i = 1, denseLen do
+					elems[i] = inspectValue(rawget(value, i), nil, seen)
+				end
+				printed = "#(" .. table.concat(elems, ", ") .. ")"
+			else
+				local fields: { string } = {}
+				local fieldCount = 0
+				for k, v in next, value do
+					fieldCount += 1
+					fields[fieldCount] = inspectValue(k, nil, seen) .. ": " .. inspectValue(v, nil, seen)
+				end
+				table.sort(fields)
+				printed = "//luau({ " .. table.concat(fields, ", ") .. " })"
+			end
 		end
-		printed = "#(" .. table.concat(elems, ", ") .. ")"
 	end
 
 	seen[value] = nil
@@ -2110,31 +797,20 @@ end
 
 -- Dynamic & Decode
 
-local ArrayMeta = {
+local ArrayMeta = table.freeze({
 	__gleam_kind = "array",
 	__eq = function(left: any, right: any): boolean
-		if rawequal(left, right) then
-			return true
-		end
-		if left.__gleam_len ~= right.__gleam_len then
-			return false
-		end
-		for i = 1, left.__gleam_len do
-			if not structuralEqual(decodeNil(left.__gleam_items[i]), decodeNil(right.__gleam_items[i])) then
-				return false
-			end
-		end
-		return true
+		return structuralEqual(left, right)
 	end,
-}
+})
 
 local function listToArray(list: any): any
 	local items: { any } = {}
 	local count = 0
 	local current = list
-	while current ~= nil do
+	while type(current) == "table" and not isEmptyList(current) and rawget(current, "rest") ~= nil do
 		count += 1
-		items[count] = encodeNil(rawget(current, "first"))
+		items[count] = rawget(current, "first")
 		current = rawget(current, "rest")
 	end
 	return setmetatable({ __gleam_items = items, __gleam_len = count }, ArrayMeta)
@@ -2160,19 +836,23 @@ local function classifyDynamic(data: any): string
 	if kind == "table" then
 		local mt = getmetatable(data)
 		if mt ~= nil then
-			local gleamKind = (mt :: any).__gleam_kind
-			if gleamKind == "dict" then
+			local gleamKind = readGleamKind(mt)
+			if gleamKind == "empty_list" then
+				return "List"
+			elseif gleamKind == "dict" then
 				return "Dict"
 			elseif gleamKind == "bit_array" then
 				return "BitArray"
-			elseif gleamKind == "array" then
+			elseif gleamKind == "array" or gleamKind == "tuple" then
 				return "Array"
 			elseif gleamKind == "utf_codepoint" then
 				return "UtfCodepoint"
+			elseif gleamKind == "variant" then
+				return "CustomType"
 			end
 			return "Table"
 		end
-		if isConsCell(data) then
+		if isProperConsList(data) then
 			return "List"
 		end
 		return "Table"
@@ -2182,6 +862,250 @@ end
 
 local function isNull(data: any): boolean
 	return data == nil
+end
+
+local function isString(data: any): boolean
+	return type(data) == "string"
+end
+
+local function isBool(data: any): boolean
+	return type(data) == "boolean"
+end
+
+local function isInt(data: any): boolean
+	return type(data) == "number" and isFiniteInteger(data)
+end
+
+local function isFloat(data: any): boolean
+	return type(data) == "number"
+end
+
+local function keyToString(key: any): string
+	if type(key) == "string" then
+		return key
+	end
+	if type(key) == "number" then
+		if isFiniteInteger(key) then
+			return intToString(key)
+		end
+		return floatToString(key)
+	end
+	return "<" .. classifyDynamic(key) .. ">"
+end
+
+-- The variants of `gleam/dynamic/decode.Lookup`.
+local LOOKUP_MISSING: any = table.freeze(setmetatable({ Variant = "Missing" }, VARIANT_META))
+local LOOKUP_INVALID_INDEX: any = table.freeze(setmetatable({ Variant = "InvalidIndex" }, VARIANT_META))
+local LOOKUP_INVALID_KEY: any = table.freeze(setmetatable({ Variant = "InvalidKey" }, VARIANT_META))
+
+local function lookupFound(value: any): any
+	return setmetatable({ Variant = "Found", value = value }, VARIANT_META)
+end
+
+local function invalidLookup(keyIsInt: boolean): any
+	if keyIsInt then
+		return LOOKUP_INVALID_INDEX
+	end
+	return LOOKUP_INVALID_KEY
+end
+
+local function lookupField(data: any, key: any): any
+	local keyIsInt = type(key) == "number" and isFiniteInteger(key)
+	if type(data) == "table" then
+		local metatable = getmetatable(data)
+		if metatable ~= nil then
+			local gleamKind = readGleamKind(metatable)
+			if gleamKind == "empty_list" or gleamKind == "variant" then
+				return invalidLookup(keyIsInt)
+			end
+			if gleamKind == "dict" then
+				local getDict = rawget(metatable, "__gleam_dict_get")
+				local result = getDict(data, key)
+				if result.Variant == "Ok" then
+					return lookupFound(result[1])
+				end
+				return LOOKUP_MISSING
+			end
+			if gleamKind == "array" then
+				if keyIsInt then
+					if key >= 0 and key < data.__gleam_len then
+						return lookupFound(rawget(data.__gleam_items, key + 1))
+					end
+					return LOOKUP_MISSING
+				end
+				return LOOKUP_INVALID_KEY
+			end
+			if gleamKind == "tuple" then
+				if keyIsInt then
+					local tupleLen = rawget(metatable, "__gleam_len")
+					if key >= 0 and key < tupleLen then
+						return lookupFound(rawget(data, key + 1))
+					end
+					return LOOKUP_MISSING
+				end
+				return LOOKUP_INVALID_KEY
+			end
+			return invalidLookup(keyIsInt)
+		end
+
+		if isProperConsList(data) then
+			if keyIsInt and key >= 0 and key < 8 then
+				local i = 0
+				local current: any = data
+				while not isEmptyList(current) do
+					if i == key then
+						return lookupFound(rawget(current, "first"))
+					end
+					current = rawget(current, "rest")
+					i += 1
+				end
+				return LOOKUP_INVALID_INDEX
+			end
+			return invalidLookup(keyIsInt)
+		end
+
+		if key ~= nil then
+			if keyIsInt and key >= 0 and isPlainDenseArray(data) then
+				local shifted = rawget(data, key + 1)
+				if shifted ~= nil then
+					return lookupFound(shifted)
+				end
+				return LOOKUP_MISSING
+			end
+			local direct = rawget(data, key)
+			if direct ~= nil then
+				return lookupFound(direct)
+			end
+		end
+		return LOOKUP_MISSING
+	end
+
+	return invalidLookup(keyIsInt)
+end
+
+local function decodeErrorList(expected: string, data: any, emptyList: any): any
+	return {
+		first = setmetatable(
+			{ Variant = "DecodeError", expected = expected, found = classifyDynamic(data), path = emptyList },
+			VARIANT_META
+		),
+		rest = emptyList,
+	}
+end
+
+local function listDecodeError(data: any, emptyList: any): { any }
+	return makeTuple(2, { emptyList, decodeErrorList("List", data, emptyList) })
+end
+
+local function prefixListErrors(prefixErrors: (string, any) -> any, layer: { any }, indexText: string): any
+	return prefixErrors(indexText, layer[2])
+end
+
+local function pushLegacyListPath(pushPath: ({ any }, string) -> { any }, layer: { any }, indexText: string): any
+	return pushPath(layer, indexText)[2]
+end
+
+local function decodeListWith<ErrorHandler>(
+	data: any,
+	decodeItem: (any) -> { any },
+	errorFn: ErrorHandler,
+	onElementError: (ErrorHandler, { any }, string) -> any,
+	startIndex: number,
+	emptyList: any
+): { any }
+	if data == nil then
+		return listDecodeError(data, emptyList)
+	end
+	if isEmptyList(data) then
+		return makeTuple(2, { emptyList, emptyList })
+	end
+	if type(data) ~= "table" then
+		return listDecodeError(data, emptyList)
+	end
+
+	local metatable = getmetatable(data)
+	local index = startIndex
+	if metatable ~= nil then
+		local gleamKind = readGleamKind(metatable)
+		if gleamKind == "array" or gleamKind == "tuple" then
+			local length: number
+			local items: { any }
+			if gleamKind == "tuple" then
+				length = rawget(metatable, "__gleam_len")
+				items = data
+			else
+				length = rawget(data, "__gleam_len")
+				items = rawget(data, "__gleam_items")
+			end
+			local decoded: { any } = table.create(length)
+			for i = 1, length do
+				local element = rawget(items, i)
+				local layer = decodeItem(element)
+				local out = layer[1]
+				local errors = layer[2]
+				if isNonEmptyList(errors) then
+					return makeTuple(2, { emptyList, onElementError(errorFn, layer, intToString(index)) })
+				end
+				decoded[i] = out
+				index += 1
+			end
+			return makeTuple(2, { arrayToList(decoded, length, emptyList), emptyList })
+		end
+		return listDecodeError(data, emptyList)
+	end
+
+	if not isProperConsList(data) then
+		return listDecodeError(data, emptyList)
+	end
+
+	local decoded: { any } = {}
+	local count = 0
+	local current: any = data
+	while not isEmptyList(current) do
+		local element = rawget(current, "first")
+		local layer = decodeItem(element)
+		local out = layer[1]
+		local errors = layer[2]
+		if isNonEmptyList(errors) then
+			return makeTuple(2, { emptyList, onElementError(errorFn, layer, intToString(index)) })
+		end
+		count += 1
+		decoded[count] = out
+		index += 1
+		current = rawget(current, "rest")
+	end
+	return makeTuple(2, { arrayToList(decoded, count, emptyList), emptyList })
+end
+
+local function decodeListV2(
+	data: any,
+	decodeItem: (any) -> { any },
+	prefixErrors: (string, any) -> any
+): { any }
+	return decodeListWith(data, decodeItem, prefixErrors, prefixListErrors, 0, EMPTY_LIST)
+end
+
+local function coerceBitArray(data: any): BitArray?
+	if type(data) == "table" then
+		if readGleamKind(getmetatable(data)) == "bit_array" then
+			return data :: BitArray
+		end
+	elseif type(data) == "buffer" then
+		return setmetatable({
+			buf = data,
+			bit_size = buffer.len(data) * 8,
+			bit_offset = 0,
+		}, BitArrayMeta) :: any
+	end
+	return nil
+end
+
+local function decodeBitArrayV2(data: any): { any }
+	local bits = coerceBitArray(data)
+	if bits ~= nil then
+		return makeTuple(2, { bits, EMPTY_LIST })
+	end
+	return makeTuple(2, { EMPTY_BIT_ARRAY, decodeErrorList("BitArray", data, EMPTY_LIST) })
 end
 
 local function decodeString(data: any): any
@@ -2205,79 +1129,20 @@ local function decodeFloat(data: any): any
 	return errorResult(0.0)
 end
 
-local function indexErrorKind(keyIsInt: boolean): string
-	if keyIsInt then
-		return "Indexable"
-	end
-	return "Dict"
-end
-
 local function decodeIndex(data: any, key: any): any
-	local keyIsInt = type(key) == "number" and isFiniteInteger(key)
-	if type(data) == "table" then
-		local mt = getmetatable(data)
-		if mt ~= nil then
-			local gleamKind = (mt :: any).__gleam_kind
-			if gleamKind == "dict" then
-				local res = (mt :: any).__gleam_dict_get(data, key)
-				if res.gleam_tag == 0 then
-					return okResult(optionSome(res[1]))
-				end
-				return okResult(OPTION_NONE)
-			end
-			if gleamKind == "array" then
-				if keyIsInt then
-					if key >= 0 and key < data.__gleam_len then
-						return okResult(optionSome(decodeNil(data.__gleam_items[key + 1])))
-					end
-					return okResult(OPTION_NONE)
-				end
-				return errorResult("Dict")
-			end
-			return errorResult(indexErrorKind(keyIsInt))
-		end
-
-		if isConsCell(data) then
-			if keyIsInt and key >= 0 and key < 8 then
-				local i = 0
-				local current: any = data
-				while current ~= nil do
-					if type(current) ~= "table" or getmetatable(current) ~= nil then
-						return errorResult("Indexable")
-					end
-					if i == key then
-						return okResult(optionSome(rawget(current, "first")))
-					end
-					current = rawget(current, "rest")
-					i += 1
-				end
-				return errorResult("Indexable")
-			end
-			return errorResult(indexErrorKind(keyIsInt))
-		end
-
-		if key ~= nil then
-			if keyIsInt and key >= 0 and rawget(data, 0) == nil and rawlen(data) > 0 then
-				local shifted = rawget(data, key + 1)
-				if shifted ~= nil then
-					return okResult(optionSome(shifted))
-				end
-				return okResult(OPTION_NONE)
-			end
-			local direct = rawget(data, key)
-			if direct ~= nil then
-				return okResult(optionSome(direct))
-			end
-		end
+	local result = lookupField(data, key)
+	local tag = result.Variant
+	if tag == "Found" then
+		return okResult(optionSome(result.value))
+	elseif tag == "Missing" then
 		return okResult(OPTION_NONE)
+	elseif tag == "InvalidIndex" then
+		return errorResult("Indexable")
+	elseif tag == "InvalidKey" then
+		return errorResult("Dict")
+	else
+		error("unexpected lookupField variant: " .. tostring(tag))
 	end
-
-	return errorResult(indexErrorKind(keyIsInt))
-end
-
-local function listDecodeError(data: any, emptyList: any): { any }
-	local err = { gleam_tag = 0, "List", classifyDynamic(data), emptyList }
-	return { emptyList, { first = err, rest = nil } }
 end
 
 local function decodeList(
@@ -2287,100 +1152,15 @@ local function decodeList(
 	startIndex: number,
 	emptyList: any
 ): { any }
-	if data == nil then
-		return { emptyList, emptyList }
-	end
-	if type(data) ~= "table" then
-		return listDecodeError(data, emptyList)
-	end
-
-	local mt = getmetatable(data)
-	local idx = startIndex
-	if mt ~= nil then
-		if (mt :: any).__gleam_kind == "array" then
-			local len = data.__gleam_len
-			local decoded = table.create(len)
-			for i = 1, len do
-				local element = decodeNil(data.__gleam_items[i])
-				local layer = decodeItem(element)
-				local out = layer[1]
-				local errors = layer[2]
-				if errors ~= nil then
-					local pushed = pushPath(layer, intToString(idx))
-					return { emptyList, pushed[2] }
-				end
-				decoded[i] = encodeNil(out)
-				idx += 1
-			end
-			return { encodedArrayToList(decoded, len), emptyList }
-		end
-		return listDecodeError(data, emptyList)
-	end
-
-	if not isConsCell(data) then
-		return listDecodeError(data, emptyList)
-	end
-
-	local decoded: { any } = {}
-	local count = 0
-	local current: any = data
-	while current ~= nil do
-		if type(current) ~= "table" or getmetatable(current) ~= nil then
-			return listDecodeError(data, emptyList)
-		end
-		local element = rawget(current, "first")
-		local layer = decodeItem(element)
-		local out = layer[1]
-		local errors = layer[2]
-		if errors ~= nil then
-			local pushed = pushPath(layer, intToString(idx))
-			return { emptyList, pushed[2] }
-		end
-		count += 1
-		decoded[count] = encodeNil(out)
-		idx += 1
-		current = rawget(current, "rest")
-	end
-	return { encodedArrayToList(decoded, count), emptyList }
+	return decodeListWith(data, decodeItem, pushPath, pushLegacyListPath, startIndex, emptyList)
 end
 
 local function decodeBitArray(data: any): any
-	if type(data) == "table" then
-		local mt = getmetatable(data)
-		if mt ~= nil and (mt :: any).__gleam_kind == "bit_array" then
-			return okResult(data)
-		end
-	elseif type(data) == "buffer" then
-		return okResult(setmetatable({
-			buf = data,
-			bit_size = buffer.len(data) * 8,
-			bit_offset = 0,
-		}, BitArrayMeta))
+	local bits = coerceBitArray(data)
+	if bits ~= nil then
+		return okResult(bits)
 	end
 	return errorResult(EMPTY_BIT_ARRAY)
-end
-
-local function decodeDict(data: any): any
-	if type(data) ~= "table" then
-		return ERROR_NIL
-	end
-	local mt = getmetatable(data)
-	if mt ~= nil then
-		if (mt :: any).__gleam_kind == "dict" then
-			return okResult(data)
-		end
-		return ERROR_NIL
-	end
-	if rawget(data, "gleam_tag") ~= nil or isConsCell(data) then
-		return ERROR_NIL
-	end
-	local entries: { { key: any, value: any } } = {}
-	local count = 0
-	for k, v in next, data do
-		count += 1
-		entries[count] = { key = k, value = v }
-	end
-	return okResult({ __gleam_plain_dict_entries = entries })
 end
 
 return {
@@ -2407,69 +1187,29 @@ return {
 	random_uniform = randomUniform,
 	log = floatLog,
 	exp = floatExp,
-	-- String & UtfCodepoint
-	string_length = stringLength,
-	lowercase = lowercase,
-	uppercase = uppercase,
-	less_than = lessThan,
-	string_grapheme_slice = stringGraphemeSlice,
-	string_byte_slice = stringByteSlice,
-	crop_string = cropString,
-	contains_string = containsString,
-	starts_with = startsWith,
-	ends_with = endsWith,
-	split_once = splitOnce,
-	trim_start = trimStart,
-	trim_end = trimEnd,
-	pop_grapheme = popGrapheme,
-	graphemes = graphemes,
-	codepoint = codepoint,
-	string_to_codepoint_integer_list = stringToCodepointIntegerList,
-	utf_codepoint_list_to_string = utfCodepointListToString,
-	utf_codepoint_to_int = utfCodepointToInt,
+	-- Inspect
 	inspect = inspect,
-	byte_size = byteSize,
-	string_remove_prefix = stringRemovePrefix,
-	string_remove_suffix = stringRemoveSuffix,
-	-- StringTree
-	add = stringAdd,
-	concat = stringConcat,
-	length = byteSize,
-	split = stringSplit,
-	string_replace = stringReplace,
-	-- URI
-	pop_codeunit = popCodeunit,
-	string_codeunit_slice = stringCodeunitSlice,
-	parse_query = parseQuery,
-	percent_encode = percentEncode,
-	percent_decode = percentDecode,
 	-- IO
 	print = ioPrint,
 	print_error = ioPrintError,
 	console_log = ioPrint,
 	console_error = ioPrintError,
-	-- BitArray
-	bit_array_from_string = bitArrayFromString,
-	bit_array_bit_size = bitArrayBitSize,
-	bit_array_byte_size = bitArrayByteSize,
-	bit_array_slice = bitArraySlice,
-	bit_array_to_string = bitArrayToString,
-	bit_array_concat = bitArrayConcat,
-	base64_encode = base64Encode,
-	base64_decode = base64Decode,
-	base16_encode = base16Encode,
-	base16_decode = base16Decode,
-	bit_array_to_int_and_size = bitArrayToIntAndSize,
-	bit_array_starts_with = bitArrayStartsWith,
 	-- Dynamic & Decode
 	classify_dynamic = classifyDynamic,
 	list_to_array = listToArray,
 	is_null = isNull,
+	is_string = isString,
+	is_bool = isBool,
+	is_int = isInt,
+	is_float = isFloat,
+	key_to_string = keyToString,
+	lookup_field = lookupField,
+	decode_list = decodeListV2,
+	decode_bit_array = decodeBitArrayV2,
 	index = decodeIndex,
 	string = decodeString,
 	int = decodeInt,
 	float = decodeFloat,
 	list = decodeList,
-	dict = decodeDict,
 	bit_array = decodeBitArray,
 }

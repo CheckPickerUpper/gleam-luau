@@ -4,9 +4,9 @@ import roblox/enums/field_of_view_mode
 import roblox/enums/orthographic_mode
 import roblox/enums/projection_type
 import roblox/types.{
-  type CFrame, type Camera, type ClassToken, type Connection, type Exact,
-  type Instance, type PVInstance, type Ray, type Unknown, type Variant,
-  type Vector2, type Vector3, type Yield,
+  type Array, type CFrame, type Camera, type ClassToken, type Connection,
+  type Exact, type Instance, type PVInstance, type Ray, type Unknown,
+  type Variant, type Vector2, type Vector3, type Yield,
 }
 
 /// Class token for narrowing values to `Camera`.
@@ -202,12 +202,12 @@ pub fn set_view_stretch(
 pub fn viewport_size(self: Instance(PVInstance(Camera(sub)))) -> Vector2
 
 /// Calls `Camera:GetPartsObscuringTarget`.
-@external(javascript, "roblox:method_list", "GetPartsObscuringTarget")
+@external(javascript, "roblox:method_array", "GetPartsObscuringTarget")
 pub fn get_parts_obscuring_target(
   self: Instance(PVInstance(Camera(sub))),
-  cast_points cast_points: List(Variant),
-  ignore_list ignore_list: List(Instance(sub_1)),
-) -> List(Instance(Unknown))
+  cast_points cast_points: Array(Variant),
+  ignore_list ignore_list: Array(Instance(sub_1)),
+) -> Array(Instance(Unknown))
 
 /// Calls `Camera:GetRenderCFrame`.
 @external(javascript, "roblox:method", "GetRenderCFrame")

@@ -1,7 +1,7 @@
 import roblox/enums/composite_value_curve_type
 import roblox/types.{
-  type ClassToken, type CompositeValueCurve, type Instance, type Unknown,
-  type Variant,
+  type Array, type ClassToken, type CompositeValueCurve, type Instance,
+  type Unknown, type Variant,
 }
 
 /// Class token for narrowing values to `CompositeValueCurve`.
@@ -27,10 +27,10 @@ pub fn set_curve_type(
 ) -> Nil
 
 /// Calls `CompositeValueCurve:GetComponentCurves`.
-@external(javascript, "roblox:method_list", "GetComponentCurves")
+@external(javascript, "roblox:method_array", "GetComponentCurves")
 pub fn get_component_curves(
   self: Instance(CompositeValueCurve),
-) -> List(Instance(Unknown))
+) -> Array(Instance(Unknown))
 
 /// Calls `CompositeValueCurve:GetValueAtTime`.
 @external(javascript, "roblox:method", "GetValueAtTime")

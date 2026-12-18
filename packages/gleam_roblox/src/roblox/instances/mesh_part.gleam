@@ -1,8 +1,8 @@
 import roblox/enums/render_fidelity
 import roblox/types.{
-  type BasePart, type ClassToken, type Content, type ContentId, type Instance,
-  type MeshPart, type PVInstance, type TriangleMeshPart, type Variant,
-  type Yield,
+  type Array, type BasePart, type ClassToken, type Content, type ContentId,
+  type Instance, type MeshPart, type PVInstance, type TriangleMeshPart,
+  type Variant, type Yield,
 }
 
 /// Class token for narrowing values to `MeshPart`.
@@ -88,8 +88,8 @@ pub fn apply_mesh(
 ) -> Nil
 
 /// Calls `MeshPart:GetSurfaceSlotsAsync`.
-@external(javascript, "roblox:yield_method_list", "GetSurfaceSlotsAsync")
+@external(javascript, "roblox:yield_method_array", "GetSurfaceSlotsAsync")
 pub fn get_surface_slots_async(
   self: Instance(PVInstance(BasePart(TriangleMeshPart(MeshPart)))),
   yield yield: Yield,
-) -> List(Variant)
+) -> Array(Variant)

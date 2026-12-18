@@ -1,7 +1,7 @@
 import gleam/option.{type Option}
 import roblox/types.{
-  type ClassToken, type FloatCurve, type FloatCurveKey, type Instance,
-  type Variant,
+  type Array, type ClassToken, type FloatCurve, type FloatCurveKey,
+  type Instance, type Variant,
 }
 
 /// Class token for narrowing values to `FloatCurve`.
@@ -25,15 +25,15 @@ pub fn get_key_at_index(
 ) -> FloatCurveKey
 
 /// Calls `FloatCurve:GetKeyIndicesAtTime`.
-@external(javascript, "roblox:method_list", "GetKeyIndicesAtTime")
+@external(javascript, "roblox:method_array", "GetKeyIndicesAtTime")
 pub fn get_key_indices_at_time(
   self: Instance(FloatCurve),
   time time: Float,
-) -> List(Variant)
+) -> Array(Variant)
 
 /// Calls `FloatCurve:GetKeys`.
-@external(javascript, "roblox:method_list", "GetKeys")
-pub fn get_keys(self: Instance(FloatCurve)) -> List(Variant)
+@external(javascript, "roblox:method_array", "GetKeys")
+pub fn get_keys(self: Instance(FloatCurve)) -> Array(Variant)
 
 /// Calls `FloatCurve:GetValueAtTime`.
 @external(javascript, "roblox:method_option", "GetValueAtTime")
@@ -43,11 +43,11 @@ pub fn get_value_at_time(
 ) -> Option(Float)
 
 /// Calls `FloatCurve:InsertKey`.
-@external(javascript, "roblox:method_list", "InsertKey")
+@external(javascript, "roblox:method_array", "InsertKey")
 pub fn insert_key(
   self: Instance(FloatCurve),
   key key: FloatCurveKey,
-) -> List(Variant)
+) -> Array(Variant)
 
 /// Calls `FloatCurve:RemoveKeyAtIndex`.
 @external(javascript, "roblox:method", "RemoveKeyAtIndex")
@@ -59,4 +59,4 @@ pub fn remove_key_at_index(
 
 /// Calls `FloatCurve:SetKeys`.
 @external(javascript, "roblox:method", "SetKeys")
-pub fn set_keys(self: Instance(FloatCurve), keys keys: List(Variant)) -> Int
+pub fn set_keys(self: Instance(FloatCurve), keys keys: Array(Variant)) -> Int

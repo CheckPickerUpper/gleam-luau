@@ -2,7 +2,7 @@ import gleam/option.{type Option}
 import roblox/enums/prompt_experience_details_result
 import roblox/enums/teleport_result
 import roblox/types.{
-  type ClassToken, type Connection, type Instance, type Player,
+  type Array, type ClassToken, type Connection, type Instance, type Player,
   type TeleportService, type Unknown, type User, type Variant, type Yield,
 }
 
@@ -81,7 +81,7 @@ pub fn prompt_experience_details_async(
 pub fn teleport_async(
   self: Instance(TeleportService),
   place_id place_id: Int,
-  players players: List(Instance(sub_1)),
+  players players: Array(Instance(sub_1)),
   teleport_options teleport_options: Instance(sub_2),
   yield yield: Yield,
 ) -> Option(Instance(Unknown))

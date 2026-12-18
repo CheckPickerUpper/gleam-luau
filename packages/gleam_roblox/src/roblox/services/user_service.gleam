@@ -1,6 +1,6 @@
 import roblox/types.{
-  type ClassToken, type Instance, type User, type UserService, type Variant,
-  type Yield,
+  type Array, type ClassToken, type Instance, type User, type UserService,
+  type Variant, type Yield,
 }
 
 /// Class token for narrowing values to `UserService`.
@@ -21,9 +21,9 @@ pub fn get_user_from_global_user_id_async(
 ) -> User
 
 /// Calls `UserService:GetUserInfosByUserIdsAsync`.
-@external(javascript, "roblox:yield_method_list", "GetUserInfosByUserIdsAsync")
+@external(javascript, "roblox:yield_method_array", "GetUserInfosByUserIdsAsync")
 pub fn get_user_infos_by_user_ids_async(
   self: Instance(UserService),
-  user_ids user_ids: List(Variant),
+  user_ids user_ids: Array(Variant),
   yield yield: Yield,
-) -> List(Variant)
+) -> Array(Variant)

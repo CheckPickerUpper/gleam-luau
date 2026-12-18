@@ -1,6 +1,6 @@
 import roblox/enums/haptic_effect_type
 import roblox/types.{
-  type ClassToken, type Connection, type HapticEffect, type Instance,
+  type Array, type ClassToken, type Connection, type HapticEffect, type Instance,
   type Variant, type Vector3, type Yield,
 }
 
@@ -51,8 +51,8 @@ pub fn set_type(
 ) -> Nil
 
 /// Calls `HapticEffect:GetWaveformKeys`.
-@external(javascript, "roblox:method_list", "GetWaveformKeys")
-pub fn get_waveform_keys(self: Instance(HapticEffect)) -> List(Variant)
+@external(javascript, "roblox:method_array", "GetWaveformKeys")
+pub fn get_waveform_keys(self: Instance(HapticEffect)) -> Array(Variant)
 
 /// Calls `HapticEffect:Play`.
 @external(javascript, "roblox:method", "Play")
@@ -62,7 +62,7 @@ pub fn play(self: Instance(HapticEffect)) -> Nil
 @external(javascript, "roblox:method", "SetWaveformKeys")
 pub fn set_waveform_keys(
   self: Instance(HapticEffect),
-  keys keys: List(Variant),
+  keys keys: Array(Variant),
 ) -> Nil
 
 /// Calls `HapticEffect:Stop`.

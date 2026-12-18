@@ -1,6 +1,6 @@
 import roblox/types.{
-  type AudioSpeechToText, type ClassToken, type Connection, type Instance,
-  type Unknown, type Variant, type Wire, type Yield,
+  type Array, type AudioSpeechToText, type ClassToken, type Connection,
+  type Instance, type Unknown, type Variant, type Wire, type Yield,
 }
 
 /// Class token for narrowing values to `AudioSpeechToText`.
@@ -33,19 +33,19 @@ pub fn set_text(self: Instance(AudioSpeechToText), value value: String) -> Nil
 pub fn voice_detected(self: Instance(AudioSpeechToText)) -> Bool
 
 /// Calls `AudioSpeechToText:GetConnectedWires`.
-@external(javascript, "roblox:method_list", "GetConnectedWires")
+@external(javascript, "roblox:method_array", "GetConnectedWires")
 pub fn get_connected_wires(
   self: Instance(AudioSpeechToText),
   pin pin: String,
-) -> List(Instance(Unknown))
+) -> Array(Instance(Unknown))
 
 /// Calls `AudioSpeechToText:GetInputPins`.
-@external(javascript, "roblox:method_list", "GetInputPins")
-pub fn get_input_pins(self: Instance(AudioSpeechToText)) -> List(Variant)
+@external(javascript, "roblox:method_array", "GetInputPins")
+pub fn get_input_pins(self: Instance(AudioSpeechToText)) -> Array(Variant)
 
 /// Calls `AudioSpeechToText:GetOutputPins`.
-@external(javascript, "roblox:method_list", "GetOutputPins")
-pub fn get_output_pins(self: Instance(AudioSpeechToText)) -> List(Variant)
+@external(javascript, "roblox:method_array", "GetOutputPins")
+pub fn get_output_pins(self: Instance(AudioSpeechToText)) -> Array(Variant)
 
 /// Connects to the `AudioSpeechToText.WiringChanged` event.
 @external(javascript, "roblox:event_connect", "WiringChanged")

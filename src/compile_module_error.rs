@@ -6,6 +6,8 @@ use gleam_core::{
 };
 use src_span::SrcSpan;
 
+use crate::FolderFileStem;
+
 /// Why a module could not be compiled to Luau.
 #[derive(Debug, PartialEq, Eq, thiserror::Error)]
 pub enum CompileModuleError {
@@ -41,6 +43,19 @@ pub enum CompileModuleError {
         /// The colliding module name.
         module_name: String,
     },
+    /// A Gleam module named after a file stem a tool reads as its folder's own file: `init`,
+    /// which Rojo builds as its folder, or `index`, whose declaration TypeScript reads as its
+    /// folder's.
+    #[error(
+        "module `{module_name}` is named {stem}, which a tool reads as its folder's own file; \
+         rename it"
+    )]
+    ModuleNamedFolderFile {
+        /// The module's name.
+        module_name: String,
+        /// The folder file stem its last segment is.
+        stem: FolderFileStem,
+    },
 }
 
 impl From<GleamError> for CompileModuleError {
@@ -61,6 +76,88 @@ impl CompileModuleError {
     }
 }
 
+/// Why a `require` path cannot be read or names no module. Compiled modules and native runtime
+/// files share one module tree in the output folder.
+#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
+pub enum RequirePathRefusal {
+    /// The path starts with none of `./`, `../` or `@`.
+    #[error("the require path {path:?} must start with `./`, `../` or `@`")]
+    NoPathPrefix {
+        /// The path as written.
+        path: String,
+    },
+    /// The path has an empty segment, as in `./a//b` or a trailing `/`.
+    #[error("the require path {path:?} has an empty segment at index {index}")]
+    EmptySegment {
+        /// The path as written.
+        path: String,
+        /// The segment's index, counting the path's start as index 0.
+        index: usize,
+    },
+    /// A step of the path names a module no file can be named after.
+    #[error("the require path {path} names {name:?}, which cannot be a module file")]
+    UnusableModuleName {
+        /// The path as written.
+        path: String,
+        /// The step's name: empty, `.`, `..`, or holding `/`, `\`, `:` or a control character.
+        name: String,
+    },
+    /// A step of the path keeps its file extension, which Luau does not strip.
+    #[error("the require path {path} names {name:?} with its file extension; leave it out")]
+    FileExtension {
+        /// The path as written.
+        path: String,
+        /// The step's name, ending in `.luau` or `.lua`.
+        name: String,
+    },
+    /// The path steps into a folder and back out, so it only loads if that folder exists.
+    #[error("the require path {path} steps into {name:?} and back out; leave {name:?} out")]
+    StepsBackOut {
+        /// The path as written.
+        path: String,
+        /// The folder the path steps into before climbing back out.
+        name: String,
+    },
+    /// The path ends at an `init` file, which Rojo turns into its folder's own module.
+    #[error("the require path {path} ends at init, which Rojo makes its folder; name the folder")]
+    NamesInitFile {
+        /// The path as written.
+        path: String,
+    },
+    /// The path ends at a folder of a string path, which names no module file.
+    #[error("the require path {path:?} ends at a folder; end it with the module's name")]
+    NamesNoModule {
+        /// The path as written.
+        path: String,
+    },
+    /// The path names `game` itself, Roblox's `DataModel`, which is no module.
+    #[error(
+        "the require path {path} names game itself, which is no module; name the module below it"
+    )]
+    NamesDataModel {
+        /// The path as written.
+        path: String,
+    },
+    /// The path names the module that holds it.
+    #[error("the require path {path} names the module that holds it")]
+    NamesImporter {
+        /// The path as written.
+        path: String,
+    },
+    /// The path climbs above the root its alias names.
+    #[error("the require path {path:?} climbs above its alias")]
+    ClimbsAboveAlias {
+        /// The path as written.
+        path: String,
+    },
+    /// The path ends at the top of the output folder itself rather than at a module.
+    #[error("the require path {path} names the output folder, not a module")]
+    NamesOutputFolder {
+        /// The path as written.
+        path: String,
+    },
+}
+
 /// A Gleam construct that prevented Luau emission.
 #[derive(Debug, PartialEq, Eq, thiserror::Error)]
 pub enum LuauRefusal {
@@ -77,13 +174,25 @@ pub enum LuauRefusal {
         target: Target,
     },
     /// A function bound to an external runtime other than Roblox.
-    #[error("external function")]
-    ExternalFunction,
+    #[error("external function {module_specifier:?}.{export_name:?}")]
+    ExternalFunction {
+        /// The external module specifier from the `@external` attribute.
+        module_specifier: String,
+        /// The external export name from the `@external` attribute.
+        export_name: String,
+    },
     /// A Roblox binding without a relative or aliased `ModuleScript` path.
     #[error("Roblox ModuleScript path {path:?} must start with `./`, `../`, or `@`")]
     InvalidRobloxModulePath {
         /// The path after the `roblox:` prefix.
         path: String,
+    },
+    /// A Roblox path with an empty segment, a step into a name no module can carry, or an end
+    /// at the output folder.
+    #[error(transparent)]
+    UnplaceableRobloxModulePath {
+        /// Why the path names no module the build can place.
+        cause: RequirePathRefusal,
     },
     /// A Roblox path alias that cannot be resolved to a `ModuleScript` instance.
     #[error("Roblox ModuleScript path {path:?} uses unmapped alias {alias:?}")]
@@ -92,14 +201,6 @@ pub enum LuauRefusal {
         path: String,
         /// The alias at the start of the path.
         alias: String,
-    },
-    /// A Roblox `ModuleScript` path contains a missing segment.
-    #[error("Roblox ModuleScript path {path:?} has an empty segment at index {index}")]
-    EmptyRobloxModulePathSegment {
-        /// The Roblox path after the `roblox:` prefix.
-        path: String,
-        /// The zero-based segment index, counting the prefix.
-        index: usize,
     },
     /// A Roblox compiler intrinsic received an invalid target string.
     #[error("Roblox intrinsic {directive:?} has invalid target {target:?}")]
@@ -123,8 +224,11 @@ pub enum LuauRefusal {
     #[error("unnamed module function")]
     NamelessFunction,
     /// A module function with no body in the checked syntax tree.
-    #[error("empty function body")]
-    EmptyFunction,
+    #[error("empty function body for {function_name:?}")]
+    EmptyFunction {
+        /// The Gleam function name.
+        function_name: String,
+    },
     /// The checked assignment does not have exactly one subject.
     #[error("assignment with {count} subjects")]
     AssignmentSubjectCount {
@@ -158,12 +262,6 @@ pub enum LuauRefusal {
         /// The zero-based clause index.
         index: usize,
     },
-    /// A field access in a guard whose position is missing from the checked tree.
-    #[error("guard field {label:?} is missing its index")]
-    GuardFieldIndex {
-        /// The field label from the checked access.
-        label: String,
-    },
     /// A constant the backend cannot emit.
     #[error("constant {constant:?}")]
     Constant {
@@ -179,10 +277,24 @@ pub enum LuauRefusal {
     /// An `echo` without an expression or a preceding pipeline value.
     #[error("echo without a pipeline value")]
     EchoWithoutPipelineValue,
-    /// A bit array literal.
-    #[error("bit array literal")]
-    BitArray,
+    /// A bit array segment with a type the backend cannot emit.
+    #[error("unsupported bit array segment type {segment_type:?}")]
+    BitArray {
+        /// The unsupported segment type name or description.
+        segment_type: String,
+    },
     /// An invalid expression in the checked syntax tree.
     #[error("invalid expression")]
     InvalidExpression,
+    /// An invalid guard expression in the checked syntax tree.
+    #[error("invalid guard expression")]
+    InvalidGuard,
+    /// An operator or expression received a different number of operands than expected.
+    #[error("expected {expected} operands, got {actual}")]
+    UnexpectedOperandCount {
+        /// The expected number of operands.
+        expected: usize,
+        /// The actual number of operands found.
+        actual: usize,
+    },
 }

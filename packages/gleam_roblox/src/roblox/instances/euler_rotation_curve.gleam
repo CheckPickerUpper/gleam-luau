@@ -1,8 +1,8 @@
 import gleam/option.{type Option}
 import roblox/enums/rotation_order
 import roblox/types.{
-  type CFrame, type ClassToken, type EulerRotationCurve, type FloatCurve,
-  type Instance, type Variant,
+  type Array, type CFrame, type ClassToken, type EulerRotationCurve,
+  type FloatCurve, type Instance, type Variant,
 }
 
 /// Class token for narrowing values to `EulerRotationCurve`.
@@ -28,11 +28,11 @@ pub fn set_rotation_order(
 ) -> Nil
 
 /// Calls `EulerRotationCurve:GetAnglesAtTime`.
-@external(javascript, "roblox:method_list", "GetAnglesAtTime")
+@external(javascript, "roblox:method_array", "GetAnglesAtTime")
 pub fn get_angles_at_time(
   self: Instance(EulerRotationCurve),
   time time: Float,
-) -> List(Variant)
+) -> Array(Variant)
 
 /// Calls `EulerRotationCurve:GetRotationAtTime`.
 @external(javascript, "roblox:method", "GetRotationAtTime")

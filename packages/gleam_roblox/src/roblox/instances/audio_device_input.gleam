@@ -1,8 +1,8 @@
 import gleam/option.{type Option}
 import roblox/enums/access_modifier_type
 import roblox/types.{
-  type AudioDeviceInput, type ClassToken, type Connection, type Instance,
-  type Player, type Unknown, type Variant, type Wire, type Yield,
+  type Array, type AudioDeviceInput, type ClassToken, type Connection,
+  type Instance, type Player, type Unknown, type Variant, type Wire, type Yield,
 }
 
 /// Class token for narrowing values to `AudioDeviceInput`.
@@ -59,31 +59,31 @@ pub fn volume(self: Instance(AudioDeviceInput)) -> Float
 pub fn set_volume(self: Instance(AudioDeviceInput), value value: Float) -> Nil
 
 /// Calls `AudioDeviceInput:GetConnectedWires`.
-@external(javascript, "roblox:method_list", "GetConnectedWires")
+@external(javascript, "roblox:method_array", "GetConnectedWires")
 pub fn get_connected_wires(
   self: Instance(AudioDeviceInput),
   pin pin: String,
-) -> List(Instance(Unknown))
+) -> Array(Instance(Unknown))
 
 /// Calls `AudioDeviceInput:GetInputPins`.
-@external(javascript, "roblox:method_list", "GetInputPins")
-pub fn get_input_pins(self: Instance(AudioDeviceInput)) -> List(Variant)
+@external(javascript, "roblox:method_array", "GetInputPins")
+pub fn get_input_pins(self: Instance(AudioDeviceInput)) -> Array(Variant)
 
 /// Calls `AudioDeviceInput:GetOutputPins`.
-@external(javascript, "roblox:method_list", "GetOutputPins")
-pub fn get_output_pins(self: Instance(AudioDeviceInput)) -> List(Variant)
+@external(javascript, "roblox:method_array", "GetOutputPins")
+pub fn get_output_pins(self: Instance(AudioDeviceInput)) -> Array(Variant)
 
 /// Calls `AudioDeviceInput:GetUserIdAccessList`.
-@external(javascript, "roblox:method_list", "GetUserIdAccessList")
+@external(javascript, "roblox:method_array", "GetUserIdAccessList")
 pub fn get_user_id_access_list(
   self: Instance(AudioDeviceInput),
-) -> List(Variant)
+) -> Array(Variant)
 
 /// Calls `AudioDeviceInput:SetUserIdAccessList`.
 @external(javascript, "roblox:method", "SetUserIdAccessList")
 pub fn set_user_id_access_list(
   self: Instance(AudioDeviceInput),
-  user_ids user_ids: List(Variant),
+  user_ids user_ids: Array(Variant),
 ) -> Nil
 
 /// Connects to the `AudioDeviceInput.WiringChanged` event.

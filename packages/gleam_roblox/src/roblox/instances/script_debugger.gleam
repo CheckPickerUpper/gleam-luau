@@ -1,8 +1,8 @@
 import gleam/option.{type Option}
 import roblox/enums/break_reason
 import roblox/types.{
-  type ClassToken, type Connection, type Instance, type ScriptDebugger,
-  type Unknown, type Variant, type Yield,
+  type Array, type ClassToken, type Connection, type Instance,
+  type ScriptDebugger, type Unknown, type Variant, type Yield,
 }
 
 /// Class token for narrowing values to `ScriptDebugger`.
@@ -34,10 +34,10 @@ pub fn add_watch(
 ) -> Option(Instance(Unknown))
 
 /// Calls `ScriptDebugger:GetBreakpoints`.
-@external(javascript, "roblox:method_list", "GetBreakpoints")
+@external(javascript, "roblox:method_array", "GetBreakpoints")
 pub fn get_breakpoints(
   self: Instance(ScriptDebugger),
-) -> List(Instance(Unknown))
+) -> Array(Instance(Unknown))
 
 /// Calls `ScriptDebugger:GetGlobals`.
 @external(javascript, "roblox:method", "GetGlobals")
@@ -54,8 +54,8 @@ pub fn get_locals(
 ) -> Variant
 
 /// Calls `ScriptDebugger:GetStack`.
-@external(javascript, "roblox:method_list", "GetStack")
-pub fn get_stack(self: Instance(ScriptDebugger)) -> List(Variant)
+@external(javascript, "roblox:method_array", "GetStack")
+pub fn get_stack(self: Instance(ScriptDebugger)) -> Array(Variant)
 
 /// Calls `ScriptDebugger:GetUpvalues`.
 @external(javascript, "roblox:method", "GetUpvalues")
@@ -72,8 +72,8 @@ pub fn get_watch_value(
 ) -> Variant
 
 /// Calls `ScriptDebugger:GetWatches`.
-@external(javascript, "roblox:method_list", "GetWatches")
-pub fn get_watches(self: Instance(ScriptDebugger)) -> List(Instance(Unknown))
+@external(javascript, "roblox:method_array", "GetWatches")
+pub fn get_watches(self: Instance(ScriptDebugger)) -> Array(Instance(Unknown))
 
 /// Calls `ScriptDebugger:SetBreakpoint`.
 @external(javascript, "roblox:method_option", "SetBreakpoint")

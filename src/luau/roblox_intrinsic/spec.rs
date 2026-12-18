@@ -1,9 +1,27 @@
-use crate::LuauRefusal;
+use super::runtime::ArrayOperation;
+use crate::{LuauRefusal, luau::syntax::is_luau_identifier};
 
-const LUAU_KEYWORDS: &[&str] = &[
-    "and", "break", "do", "else", "elseif", "end", "false", "for", "function", "if", "in", "local",
-    "nil", "not", "or", "repeat", "return", "then", "true", "until", "while",
-];
+pub(crate) const SPEC_ENUM_PREFIX: &str = "roblox:enum:";
+pub(crate) const SPEC_NEW: &str = "roblox:new";
+pub(crate) const SPEC_SERVICE: &str = "roblox:service";
+pub(crate) const SPEC_EVENT_CONNECT: &str = "roblox:event_connect";
+pub(crate) const SPEC_EVENT_ONCE: &str = "roblox:event_once";
+pub(crate) const SPEC_EVENT_WAIT: &str = "roblox:event_wait";
+pub(crate) const SPEC_EVENT_WAIT_TUPLE: &str = "roblox:event_wait_tuple";
+pub(crate) const SPEC_CALLBACK_SET: &str = "roblox:callback_set";
+pub(crate) const SPEC_METHOD: &str = "roblox:method";
+pub(crate) const SPEC_METHOD_OPTION: &str = "roblox:method_option";
+pub(crate) const SPEC_METHOD_ARRAY: &str = "roblox:method_array";
+pub(crate) const SPEC_METHOD_TUPLE: &str = "roblox:method_tuple";
+pub(crate) const SPEC_YIELD_METHOD: &str = "roblox:yield_method";
+pub(crate) const SPEC_YIELD_METHOD_OPTION: &str = "roblox:yield_method_option";
+pub(crate) const SPEC_YIELD_METHOD_ARRAY: &str = "roblox:yield_method_array";
+pub(crate) const SPEC_YIELD_METHOD_TUPLE: &str = "roblox:yield_method_tuple";
+pub(crate) const SPEC_GET: &str = "roblox:get";
+pub(crate) const SPEC_GET_OPTION: &str = "roblox:get_option";
+pub(crate) const SPEC_GET_ARRAY: &str = "roblox:get_array";
+pub(crate) const SPEC_SET: &str = "roblox:set";
+pub(crate) const SPEC_SET_OPTION: &str = "roblox:set_option";
 
 #[derive(Clone, Copy)]
 pub(in crate::luau) struct IntrinsicDeclaration<'module> {
@@ -27,8 +45,10 @@ pub(in crate::luau) enum IntrinsicParseOutcome<'module> {
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(super) enum MethodReturn {
     Direct,
-    Option,
-    List,
+    Optional,
+    /// A Luau array, converted by the declared Gleam type: an `Array` is frozen in place and a
+    /// `List` is copied.
+    Array,
     Tuple,
 }
 
@@ -45,19 +65,47 @@ pub(super) enum EventWaitReturn {
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(super) struct ConnectionMethod {
+    pub(super) name: &'static str,
+}
+
+impl ConnectionMethod {
+    pub(super) const CONNECT: Self = Self { name: "Connect" };
+    pub(super) const ONCE: Self = Self { name: "Once" };
+}
+
+/// The Luau `task` library functions a `roblox:task_spawn` intrinsic runs a callback with, named
+/// as both the intrinsic's target and the `task` member.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, strum::EnumString, strum::IntoStaticStr)]
+#[strum(serialize_all = "lowercase")]
 pub(super) enum TaskSpawnFunction {
+    /// `task.spawn`, which runs the callback now.
     Spawn,
+    /// `task.defer`, which runs the callback at the end of the current resumption cycle.
     Defer,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(super) enum PropertyIntrinsic<'module> {
-    Get { name: &'module str },
-    GetOption { name: &'module str },
-    GetList { name: &'module str },
-    Set { name: &'module str },
-    SetOption { name: &'module str },
-    CallbackSet { name: &'module str },
+    Get {
+        name: &'module str,
+    },
+    GetOption {
+        name: &'module str,
+    },
+    /// Reads a property holding a Luau array, converted by the declared Gleam type.
+    GetArray {
+        name: &'module str,
+    },
+    Set {
+        name: &'module str,
+    },
+    SetOption {
+        name: &'module str,
+    },
+    CallbackSet {
+        name: &'module str,
+    },
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -90,7 +138,10 @@ pub(super) enum NarrowingIntrinsic {
 pub(super) enum CellIntrinsic {
     New,
     Get,
-    Set,
+    Update,
+    UpdateWith,
+    Transition,
+    TransitionWith,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -108,13 +159,11 @@ pub(super) struct GlobalCallTarget<'module> {
     pub(super) function: &'module str,
 }
 
-impl GlobalCallTarget<'_> {
-    #[must_use]
-    pub(super) fn render_path(self) -> String {
-        match self.namespace {
-            Some(namespace) => format!("{namespace}.{}", self.function),
-            None => self.function.to_owned(),
-        }
+#[must_use]
+pub(super) fn render_global_call_target(target: GlobalCallTarget<'_>) -> String {
+    match target.namespace {
+        Some(namespace) => format!("{namespace}.{}", target.function),
+        None => target.function.to_owned(),
     }
 }
 
@@ -154,11 +203,17 @@ pub(super) enum RobloxIntrinsic<'module> {
     Narrowing(NarrowingIntrinsic),
     Cell(CellIntrinsic),
     Operator(OperatorIntrinsic),
+    Pcall {
+        yield_mode: YieldMode,
+    },
+    Identity,
+    /// An operation on a Gleam `Array`, which passes Gleam values to a runtime helper unconverted.
+    Array(ArrayOperation),
 }
 
 #[derive(Clone, Copy)]
 pub(super) enum YieldPosition {
-    None,
+    NoYield,
     Leading,
     Trailing,
 }
@@ -176,6 +231,9 @@ pub(super) fn yield_position(intrinsic: RobloxIntrinsic<'_>) -> YieldPosition {
         RobloxIntrinsic::GlobalCall {
             yield_mode: YieldMode::Yielding,
             ..
+        }
+        | RobloxIntrinsic::Pcall {
+            yield_mode: YieldMode::Yielding,
         } => YieldPosition::Leading,
         RobloxIntrinsic::Method {
             yield_mode: YieldMode::Yielding,
@@ -208,7 +266,12 @@ pub(super) fn yield_position(intrinsic: RobloxIntrinsic<'_>) -> YieldPosition {
             | NarrowingIntrinsic::FindAncestorWhichIsA,
         )
         | RobloxIntrinsic::Cell(_)
-        | RobloxIntrinsic::Operator(_) => YieldPosition::None,
+        | RobloxIntrinsic::Operator(_)
+        | RobloxIntrinsic::Pcall {
+            yield_mode: YieldMode::Synchronous,
+        }
+        | RobloxIntrinsic::Identity
+        | RobloxIntrinsic::Array(_) => YieldPosition::NoYield,
     }
 }
 
@@ -219,8 +282,7 @@ pub(super) fn statement_form(intrinsic: RobloxIntrinsic<'_>) -> IntrinsicStateme
             PropertyIntrinsic::Set { .. }
             | PropertyIntrinsic::SetOption { .. }
             | PropertyIntrinsic::CallbackSet { .. },
-        )
-        | RobloxIntrinsic::Cell(CellIntrinsic::Set) => IntrinsicStatementForm::NilMutation,
+        ) => IntrinsicStatementForm::NilMutation,
         RobloxIntrinsic::Method { .. }
         | RobloxIntrinsic::ZeroArity(
             ZeroArityIntrinsic::InstanceNew { .. } | ZeroArityIntrinsic::GetService { .. },
@@ -235,17 +297,27 @@ pub(super) fn statement_form(intrinsic: RobloxIntrinsic<'_>) -> IntrinsicStateme
         | RobloxIntrinsic::SignalConnect
         | RobloxIntrinsic::SignalOnce
         | RobloxIntrinsic::SignalWait
-        | RobloxIntrinsic::Narrowing(_) => IntrinsicStatementForm::Statement,
+        | RobloxIntrinsic::Narrowing(_)
+        | RobloxIntrinsic::Array(_) => IntrinsicStatementForm::Statement,
         RobloxIntrinsic::Property(
             PropertyIntrinsic::Get { .. }
             | PropertyIntrinsic::GetOption { .. }
-            | PropertyIntrinsic::GetList { .. },
+            | PropertyIntrinsic::GetArray { .. },
         )
         | RobloxIntrinsic::ZeroArity(
             ZeroArityIntrinsic::Global { .. } | ZeroArityIntrinsic::EnumItem { .. },
         )
-        | RobloxIntrinsic::Cell(CellIntrinsic::New | CellIntrinsic::Get)
-        | RobloxIntrinsic::Operator(_) => IntrinsicStatementForm::ExpressionOnly,
+        | RobloxIntrinsic::Cell(
+            CellIntrinsic::New
+            | CellIntrinsic::Get
+            | CellIntrinsic::Update
+            | CellIntrinsic::UpdateWith
+            | CellIntrinsic::Transition
+            | CellIntrinsic::TransitionWith,
+        )
+        | RobloxIntrinsic::Operator(_)
+        | RobloxIntrinsic::Pcall { .. }
+        | RobloxIntrinsic::Identity => IntrinsicStatementForm::ExpressionOnly,
     }
 }
 
@@ -255,22 +327,20 @@ enum ArityRule {
     AtLeast(usize),
 }
 
-impl ArityRule {
-    fn check(self, directive: &str, actual: usize) -> Result<(), LuauRefusal> {
-        match self {
-            Self::Exact(expected) if actual == expected => Ok(()),
-            Self::Exact(expected) => Err(LuauRefusal::InvalidRobloxIntrinsicArity {
-                directive: directive.to_owned(),
-                expected: format!("exact arity {expected}"),
-                actual,
-            }),
-            Self::AtLeast(minimum) if actual >= minimum => Ok(()),
-            Self::AtLeast(minimum) => Err(LuauRefusal::InvalidRobloxIntrinsicArity {
-                directive: directive.to_owned(),
-                expected: format!("at least {minimum} arguments"),
-                actual,
-            }),
-        }
+fn check_arity_rule(rule: ArityRule, directive: &str, actual: usize) -> Result<(), LuauRefusal> {
+    match rule {
+        ArityRule::Exact(expected) if actual == expected => Ok(()),
+        ArityRule::Exact(expected) => Err(LuauRefusal::InvalidRobloxIntrinsicArity {
+            directive: directive.to_owned(),
+            expected: format!("exact arity {expected}"),
+            actual,
+        }),
+        ArityRule::AtLeast(minimum) if actual >= minimum => Ok(()),
+        ArityRule::AtLeast(minimum) => Err(LuauRefusal::InvalidRobloxIntrinsicArity {
+            directive: directive.to_owned(),
+            expected: format!("at least {minimum} arguments"),
+            actual,
+        }),
     }
 }
 
@@ -349,10 +419,74 @@ const EXACT_INTRINSICS: &[ExactIntrinsicSpec] = &[
         arity: 1,
     },
     ExactIntrinsicSpec {
-        specifier: "roblox:cell_set",
-        target: "set",
-        intrinsic: RobloxIntrinsic::Cell(CellIntrinsic::Set),
+        specifier: "roblox:cell_update",
+        target: "update",
+        intrinsic: RobloxIntrinsic::Cell(CellIntrinsic::Update),
         arity: 2,
+    },
+    ExactIntrinsicSpec {
+        specifier: "roblox:cell_update_with",
+        target: "update_with",
+        intrinsic: RobloxIntrinsic::Cell(CellIntrinsic::UpdateWith),
+        arity: 3,
+    },
+    ExactIntrinsicSpec {
+        specifier: "roblox:cell_transition",
+        target: "transition",
+        intrinsic: RobloxIntrinsic::Cell(CellIntrinsic::Transition),
+        arity: 2,
+    },
+    ExactIntrinsicSpec {
+        specifier: "roblox:cell_transition_with",
+        target: "transition_with",
+        intrinsic: RobloxIntrinsic::Cell(CellIntrinsic::TransitionWith),
+        arity: 3,
+    },
+    ExactIntrinsicSpec {
+        specifier: "roblox:pcall",
+        target: "pcall",
+        intrinsic: RobloxIntrinsic::Pcall {
+            yield_mode: YieldMode::Synchronous,
+        },
+        arity: 1,
+    },
+    ExactIntrinsicSpec {
+        specifier: "roblox:yield_pcall",
+        target: "pcall",
+        intrinsic: RobloxIntrinsic::Pcall {
+            yield_mode: YieldMode::Yielding,
+        },
+        arity: 2,
+    },
+    ExactIntrinsicSpec {
+        specifier: "roblox:identity",
+        target: "identity",
+        intrinsic: RobloxIntrinsic::Identity,
+        arity: 1,
+    },
+    ExactIntrinsicSpec {
+        specifier: "roblox:array_from_list",
+        target: "from_list",
+        intrinsic: RobloxIntrinsic::Array(ArrayOperation::FromList),
+        arity: 1,
+    },
+    ExactIntrinsicSpec {
+        specifier: "roblox:array_read",
+        target: "read",
+        intrinsic: RobloxIntrinsic::Array(ArrayOperation::Read),
+        arity: 2,
+    },
+    ExactIntrinsicSpec {
+        specifier: "roblox:array_write",
+        target: "write",
+        intrinsic: RobloxIntrinsic::Array(ArrayOperation::Write),
+        arity: 3,
+    },
+    ExactIntrinsicSpec {
+        specifier: "roblox:array_insert",
+        target: "insert",
+        intrinsic: RobloxIntrinsic::Array(ArrayOperation::Insert),
+        arity: 3,
     },
 ];
 
@@ -364,42 +498,42 @@ struct MethodIntrinsicSpec {
 
 const METHOD_INTRINSICS: &[MethodIntrinsicSpec] = &[
     MethodIntrinsicSpec {
-        specifier: "roblox:method",
+        specifier: SPEC_METHOD,
         return_kind: MethodReturn::Direct,
         yield_mode: YieldMode::Synchronous,
     },
     MethodIntrinsicSpec {
-        specifier: "roblox:method_option",
-        return_kind: MethodReturn::Option,
+        specifier: SPEC_METHOD_OPTION,
+        return_kind: MethodReturn::Optional,
         yield_mode: YieldMode::Synchronous,
     },
     MethodIntrinsicSpec {
-        specifier: "roblox:method_list",
-        return_kind: MethodReturn::List,
+        specifier: SPEC_METHOD_ARRAY,
+        return_kind: MethodReturn::Array,
         yield_mode: YieldMode::Synchronous,
     },
     MethodIntrinsicSpec {
-        specifier: "roblox:method_tuple",
+        specifier: SPEC_METHOD_TUPLE,
         return_kind: MethodReturn::Tuple,
         yield_mode: YieldMode::Synchronous,
     },
     MethodIntrinsicSpec {
-        specifier: "roblox:yield_method",
+        specifier: SPEC_YIELD_METHOD,
         return_kind: MethodReturn::Direct,
         yield_mode: YieldMode::Yielding,
     },
     MethodIntrinsicSpec {
-        specifier: "roblox:yield_method_option",
-        return_kind: MethodReturn::Option,
+        specifier: SPEC_YIELD_METHOD_OPTION,
+        return_kind: MethodReturn::Optional,
         yield_mode: YieldMode::Yielding,
     },
     MethodIntrinsicSpec {
-        specifier: "roblox:yield_method_list",
-        return_kind: MethodReturn::List,
+        specifier: SPEC_YIELD_METHOD_ARRAY,
+        return_kind: MethodReturn::Array,
         yield_mode: YieldMode::Yielding,
     },
     MethodIntrinsicSpec {
-        specifier: "roblox:yield_method_tuple",
+        specifier: SPEC_YIELD_METHOD_TUPLE,
         return_kind: MethodReturn::Tuple,
         yield_mode: YieldMode::Yielding,
     },
@@ -454,7 +588,7 @@ pub(in crate::luau) fn parse_roblox_intrinsic(
         Ok(value) => value,
         Err(reason) => return IntrinsicParseOutcome::Invalid(reason),
     };
-    match arity_rule.check(declaration.specifier, declaration.arity) {
+    match check_arity_rule(arity_rule, declaration.specifier, declaration.arity) {
         Ok(()) => IntrinsicParseOutcome::Intrinsic(IndexedIntrinsic {
             directive: declaration.specifier,
             intrinsic,
@@ -492,49 +626,49 @@ fn parse_named_intrinsic(
     declaration: IntrinsicDeclaration<'_>,
 ) -> Option<Result<(RobloxIntrinsic<'_>, ArityRule), LuauRefusal>> {
     let result = match declaration.specifier {
-        "roblox:get" => require_member_name(declaration).map(|name| {
+        SPEC_GET => require_member_name(declaration).map(|name| {
             (
                 RobloxIntrinsic::Property(PropertyIntrinsic::Get { name }),
                 ArityRule::Exact(1),
             )
         }),
-        "roblox:get_option" => require_member_name(declaration).map(|name| {
+        SPEC_GET_OPTION => require_member_name(declaration).map(|name| {
             (
                 RobloxIntrinsic::Property(PropertyIntrinsic::GetOption { name }),
                 ArityRule::Exact(1),
             )
         }),
-        "roblox:get_list" => require_member_name(declaration).map(|name| {
+        SPEC_GET_ARRAY => require_member_name(declaration).map(|name| {
             (
-                RobloxIntrinsic::Property(PropertyIntrinsic::GetList { name }),
+                RobloxIntrinsic::Property(PropertyIntrinsic::GetArray { name }),
                 ArityRule::Exact(1),
             )
         }),
-        "roblox:set" => require_member_name(declaration).map(|name| {
+        SPEC_SET => require_member_name(declaration).map(|name| {
             (
                 RobloxIntrinsic::Property(PropertyIntrinsic::Set { name }),
                 ArityRule::Exact(2),
             )
         }),
-        "roblox:set_option" => require_member_name(declaration).map(|name| {
+        SPEC_SET_OPTION => require_member_name(declaration).map(|name| {
             (
                 RobloxIntrinsic::Property(PropertyIntrinsic::SetOption { name }),
                 ArityRule::Exact(2),
             )
         }),
-        "roblox:callback_set" => require_member_name(declaration).map(|name| {
+        SPEC_CALLBACK_SET => require_member_name(declaration).map(|name| {
             (
                 RobloxIntrinsic::Property(PropertyIntrinsic::CallbackSet { name }),
                 ArityRule::Exact(2),
             )
         }),
-        "roblox:new" => require_luau_identifier(declaration).map(|class_name| {
+        SPEC_NEW => require_luau_identifier(declaration).map(|class_name| {
             (
                 RobloxIntrinsic::ZeroArity(ZeroArityIntrinsic::InstanceNew { class_name }),
                 ArityRule::Exact(0),
             )
         }),
-        "roblox:service" => require_luau_identifier(declaration).map(|service_name| {
+        SPEC_SERVICE => require_luau_identifier(declaration).map(|service_name| {
             (
                 RobloxIntrinsic::ZeroArity(ZeroArityIntrinsic::GetService { service_name }),
                 ArityRule::Exact(0),
@@ -551,11 +685,11 @@ fn parse_named_intrinsic(
         "roblox:yield_call" => parse_global_call_intrinsic(declaration, None, YieldMode::Yielding),
         "roblox:task_spawn" => parse_task_spawn_intrinsic(declaration),
         "roblox:op" => parse_operator_intrinsic(declaration),
-        "roblox:event_connect" => require_member_name(declaration)
+        SPEC_EVENT_CONNECT => require_member_name(declaration)
             .map(|name| (RobloxIntrinsic::EventConnect { name }, ArityRule::Exact(2))),
-        "roblox:event_once" => require_member_name(declaration)
+        SPEC_EVENT_ONCE => require_member_name(declaration)
             .map(|name| (RobloxIntrinsic::EventOnce { name }, ArityRule::Exact(2))),
-        "roblox:event_wait" => require_member_name(declaration).map(|name| {
+        SPEC_EVENT_WAIT => require_member_name(declaration).map(|name| {
             (
                 RobloxIntrinsic::EventWait {
                     name,
@@ -564,7 +698,7 @@ fn parse_named_intrinsic(
                 ArityRule::Exact(2),
             )
         }),
-        "roblox:event_wait_tuple" => require_member_name(declaration).map(|name| {
+        SPEC_EVENT_WAIT_TUPLE => require_member_name(declaration).map(|name| {
             (
                 RobloxIntrinsic::EventWait {
                     name,
@@ -587,7 +721,7 @@ fn parse_named_intrinsic(
 fn parse_prefixed_intrinsic(
     declaration: IntrinsicDeclaration<'_>,
 ) -> Option<Result<(RobloxIntrinsic<'_>, ArityRule), LuauRefusal>> {
-    if let Some(enum_spec) = declaration.specifier.strip_prefix("roblox:enum:") {
+    if let Some(enum_spec) = declaration.specifier.strip_prefix(SPEC_ENUM_PREFIX) {
         return Some(parse_enum_intrinsic(declaration, enum_spec));
     }
     if let Some(namespace) = declaration.specifier.strip_prefix("roblox:call:") {
@@ -686,12 +820,13 @@ fn parse_enum_intrinsic<'module>(
 fn parse_task_spawn_intrinsic(
     declaration: IntrinsicDeclaration<'_>,
 ) -> Result<(RobloxIntrinsic<'_>, ArityRule), LuauRefusal> {
-    let function = match declaration.target {
-        "spawn" => TaskSpawnFunction::Spawn,
-        "defer" => TaskSpawnFunction::Defer,
-        _ => return Err(invalid_target(declaration)),
-    };
-    Ok((RobloxIntrinsic::TaskSpawn { function }, ArityRule::Exact(1)))
+    match declaration.target.parse::<TaskSpawnFunction>() {
+        Ok(function @ (TaskSpawnFunction::Spawn | TaskSpawnFunction::Defer)) => {
+            Ok((RobloxIntrinsic::TaskSpawn { function }, ArityRule::Exact(1)))
+        }
+        // strum's parse error carries nothing: the target is simply not a `task` spawn function.
+        Err(_) => Err(invalid_target(declaration)),
+    }
 }
 
 fn parse_operator_intrinsic(
@@ -735,21 +870,6 @@ fn invalid_target(declaration: IntrinsicDeclaration<'_>) -> LuauRefusal {
         directive: declaration.specifier.to_owned(),
         target: declaration.target.to_owned(),
     }
-}
-
-#[must_use]
-pub(super) fn is_luau_identifier(name: &str) -> bool {
-    let mut bytes = name.bytes();
-    let Some(first) = bytes.next() else {
-        return false;
-    };
-    if !(first.is_ascii_alphabetic() || first == b'_') {
-        return false;
-    }
-    if !bytes.all(|byte| byte.is_ascii_alphanumeric() || byte == b'_') {
-        return false;
-    }
-    !LUAU_KEYWORDS.contains(&name)
 }
 
 #[must_use]

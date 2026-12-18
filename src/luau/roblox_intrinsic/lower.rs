@@ -1,36 +1,39 @@
 use std::sync::Arc;
 
 use gleam_core::{
-    ast::{CallArg, TypedExpr, TypedFunction},
-    type_::{Type, ValueConstructor, ValueConstructorVariant},
+    ast::{CallArg, TypedExpr},
+    type_::{ModuleValueConstructor, Type, ValueConstructor, ValueConstructorVariant},
 };
 use src_span::SrcSpan;
 
 use super::{
     IntrinsicKey,
-    marshal::{
-        CallbackSignature, LoweredArgument, NativeValueConversion, classify_callback_parameters,
-        classify_callback_signature, needs_native_conversion, option_from_luau_helper,
-        option_to_luau_helper,
-    },
-    runtime::RobloxRuntimeHelper,
+    marshal::{LoweredArgument, LoweredArgumentValue, ParsedArgument, parse_argument},
     spec::{
-        CellIntrinsic, EventWaitReturn, GlobalCallTarget, IndexedIntrinsic, IntrinsicStatementForm,
-        MethodReturn, NarrowingIntrinsic, OperatorIntrinsic, PropertyIntrinsic, RobloxIntrinsic,
-        TaskSpawnFunction, YieldPosition, ZeroArityIntrinsic, is_luau_identifier, statement_form,
-        yield_position,
+        ConnectionMethod, IndexedIntrinsic, IntrinsicStatementForm, RobloxIntrinsic, YieldMode,
+        YieldPosition, statement_form, yield_position,
     },
 };
 use crate::{
     CompileModuleError, LuauRefusal,
     luau::{
-        ModuleEmitter, ValueDestination, indent_lines, lower_parameter_names, quote_string,
-        render_function_literal, render_positional_field,
+        lower::{
+            ModuleEmitter,
+            register_budget::SAFE_LOCAL_CEILING,
+            statements::{ValueDestination, render_value_destination},
+        },
+        module_model::{MAX_DIRECT_CALL_ARGS, MAX_DIRECT_FUNCTION_PARAMS},
+        syntax::{
+            FunctionLiteral, indent_lines, is_luau_identifier, quote_string,
+            render_function_literal,
+        },
     },
 };
 
+const UNPACKED_INTRINSIC_REGISTERS: usize = 56;
+
 #[derive(Clone, Copy)]
-enum EmitPosition {
+pub(super) enum EmitPosition {
     Expression,
     Statement,
 }
@@ -42,25 +45,66 @@ enum EvaluatedYieldSide {
 }
 
 #[derive(Clone, Copy)]
-enum ConnectionKind {
-    Connect,
-    Once,
+enum EvaluatedYieldStorage {
+    DirectBindings,
+    PackedTable,
 }
 
-impl ConnectionKind {
-    #[must_use]
-    fn method_name(self) -> &'static str {
-        match self {
-            Self::Connect => "Connect",
-            Self::Once => "Once",
-        }
+#[derive(Clone, Copy)]
+enum PlannedIntrinsicArg {
+    LiteralOptionNone,
+    LiteralOptionSome,
+    Expression,
+}
+
+struct PlannedArgument {
+    kind: PlannedIntrinsicArg,
+    value_type: Arc<Type>,
+}
+
+#[derive(Clone, Copy)]
+struct OperandCounts {
+    expected: usize,
+    actual: usize,
+    location: SrcSpan,
+}
+
+#[derive(Clone, Copy)]
+struct YieldCallParts<'module> {
+    yield_argument: &'module CallArg<TypedExpr>,
+    other_arguments: &'module [CallArg<TypedExpr>],
+    yield_side: EvaluatedYieldSide,
+    registers: usize,
+}
+
+struct EvaluatedSlot {
+    direct_name: String,
+    table_index: usize,
+}
+
+#[must_use]
+fn render_evaluated_slot(slot: EvaluatedSlot, storage: EvaluatedYieldStorage) -> String {
+    match storage {
+        EvaluatedYieldStorage::DirectBindings => slot.direct_name,
+        EvaluatedYieldStorage::PackedTable => format!("gleam_eval_args[{}]", slot.table_index),
     }
 }
 
-struct ThreeArguments<'a> {
-    first: &'a LoweredArgument,
-    second: &'a LoweredArgument,
-    third: &'a LoweredArgument,
+enum SyntheticArgumentValue {
+    LiteralOptionNone,
+    LiteralOptionSome(EvaluatedSlot),
+    Expression(EvaluatedSlot),
+}
+
+struct SyntheticArgument {
+    value: SyntheticArgumentValue,
+    value_type: Arc<Type>,
+}
+
+pub(super) struct ThreeArguments<'a> {
+    pub(super) first: &'a LoweredArgument,
+    pub(super) second: &'a LoweredArgument,
+    pub(super) third: &'a LoweredArgument,
 }
 
 struct IntrinsicCall<'module> {
@@ -70,85 +114,131 @@ struct IntrinsicCall<'module> {
     return_type: Arc<Type>,
 }
 
-struct CallSite<'module> {
-    directive: &'module str,
-    position: EmitPosition,
-    location: SrcSpan,
-    return_type: Arc<Type>,
+pub(super) struct CallSite<'module> {
+    pub(super) directive: &'module str,
+    pub(super) position: EmitPosition,
+    pub(super) location: SrcSpan,
+    pub(super) return_type: Arc<Type>,
 }
 
 #[derive(Clone, Copy)]
-struct ArityMismatch<'a> {
-    location: SrcSpan,
-    directive: &'a str,
-    expected: &'a str,
-    actual: usize,
+pub(super) struct ArityMismatch<'a> {
+    pub(super) location: SrcSpan,
+    pub(super) directive: &'a str,
+    pub(super) expected: &'a str,
+    pub(super) actual: usize,
 }
 
 #[derive(Clone, Copy)]
-struct MemberAccess<'a> {
-    receiver: &'a str,
-    name: &'a str,
+pub(super) struct AssignmentTarget<'a> {
+    pub(super) receiver: &'a str,
+    pub(super) member_suffix: &'a str,
+    pub(super) value: &'a str,
 }
 
 #[derive(Clone, Copy)]
-struct AssignmentTarget<'a> {
-    receiver: &'a str,
-    member_suffix: &'a str,
-    value: &'a str,
-}
-
-#[derive(Clone, Copy)]
-struct ReceiverCall<'a> {
-    receiver: &'a str,
-    call_suffix: &'a str,
-}
-
-#[derive(Clone, Copy)]
-enum CallbackWrapper<'a> {
-    Parameters(&'a [NativeValueConversion]),
-    Signature(&'a CallbackSignature),
-}
-
-#[derive(Clone, Copy)]
-enum ReceiverCallbackAction<'a> {
-    PropertyAssign {
-        member_suffix: &'a str,
-    },
-    EventConnect {
-        event_suffix: &'a str,
-        connect_method: &'static str,
-    },
-    PropertyChanged {
-        helper: &'static str,
-        quoted_property: &'a str,
-    },
-}
-
-struct ReceiverCallbackBinding<'a> {
-    receiver: &'a str,
-    callback: &'a str,
-    wrapper: Option<CallbackWrapper<'a>>,
-    action: ReceiverCallbackAction<'a>,
-    position: EmitPosition,
+pub(super) struct ReceiverCall<'a> {
+    pub(super) receiver: &'a str,
+    pub(super) call_suffix: &'a str,
 }
 
 #[must_use]
-fn callback_signature_wrapper(signature: &CallbackSignature) -> Option<CallbackWrapper<'_>> {
-    if signature.needs_wrapping() {
-        return Some(CallbackWrapper::Signature(signature));
+fn intrinsic_call_registers(intrinsic: RobloxIntrinsic<'_>, argument_count: usize) -> usize {
+    let forwarded_arguments = match intrinsic {
+        RobloxIntrinsic::GlobalCall {
+            yield_mode: YieldMode::Synchronous,
+            ..
+        } => argument_count,
+        RobloxIntrinsic::GlobalCall {
+            yield_mode: YieldMode::Yielding,
+            ..
+        }
+        | RobloxIntrinsic::Method {
+            yield_mode: YieldMode::Synchronous,
+            ..
+        } => argument_count.saturating_sub(1),
+        RobloxIntrinsic::Method {
+            yield_mode: YieldMode::Yielding,
+            ..
+        } => argument_count.saturating_sub(2),
+        RobloxIntrinsic::Property(_)
+        | RobloxIntrinsic::ZeroArity(_)
+        | RobloxIntrinsic::TaskSpawn { .. }
+        | RobloxIntrinsic::TaskDelay
+        | RobloxIntrinsic::EventConnect { .. }
+        | RobloxIntrinsic::EventOnce { .. }
+        | RobloxIntrinsic::EventWait { .. }
+        | RobloxIntrinsic::PropertyChangedConnect { .. }
+        | RobloxIntrinsic::SignalConnect
+        | RobloxIntrinsic::SignalOnce
+        | RobloxIntrinsic::SignalWait
+        | RobloxIntrinsic::Narrowing(_)
+        | RobloxIntrinsic::Cell(_)
+        | RobloxIntrinsic::Operator(_)
+        | RobloxIntrinsic::Pcall { .. }
+        | RobloxIntrinsic::Identity
+        | RobloxIntrinsic::Array(_) => return argument_count.saturating_add(2),
+    };
+    if forwarded_arguments > MAX_DIRECT_CALL_ARGS {
+        return UNPACKED_INTRINSIC_REGISTERS;
     }
-    None
+    argument_count.saturating_add(2)
 }
 
 #[must_use]
-fn callback_parameters_wrapper(
-    conversions: &[NativeValueConversion],
-) -> Option<CallbackWrapper<'_>> {
-    if conversions.iter().copied().any(needs_native_conversion) {
-        return Some(CallbackWrapper::Parameters(conversions));
+fn join_evaluated_values(evaluated_pairs: &[(String, String)]) -> String {
+    evaluated_pairs
+        .iter()
+        .map(|(_, value)| value.as_str())
+        .collect::<Vec<_>>()
+        .join(", ")
+}
+
+#[must_use]
+fn render_evaluated_yield_call(
+    evaluated_pairs: Vec<(String, String)>,
+    body: String,
+    position: EmitPosition,
+    storage: EvaluatedYieldStorage,
+) -> String {
+    match (position, storage) {
+        (EmitPosition::Statement, EvaluatedYieldStorage::DirectBindings) => {
+            let mut lines = evaluated_pairs
+                .into_iter()
+                .map(|(name, value)| format!("local {name} = {value}"))
+                .collect::<Vec<_>>();
+            lines.push(body);
+            format!("do\n{}\nend", indent_lines(&lines.join("\n")))
+        }
+        (EmitPosition::Statement, EvaluatedYieldStorage::PackedTable) => {
+            let values = join_evaluated_values(&evaluated_pairs);
+            let block = format!("local gleam_eval_args = {{ {values} }}\n{body}");
+            format!("do\n{}\nend", indent_lines(&block))
+        }
+        (EmitPosition::Expression, EvaluatedYieldStorage::DirectBindings) => {
+            let parameters = evaluated_pairs
+                .iter()
+                .map(|(name, _)| name.as_str())
+                .collect::<Vec<_>>()
+                .join(", ");
+            let values = join_evaluated_values(&evaluated_pairs);
+            let return_body = format!("return {body}");
+            let function = render_function_literal(FunctionLiteral {
+                parameters: &parameters,
+                body: &return_body,
+            });
+            format!("({function})({values})")
+        }
+        (EmitPosition::Expression, EvaluatedYieldStorage::PackedTable) => {
+            let values = join_evaluated_values(&evaluated_pairs);
+            let return_body = format!("return {body}");
+            let function = render_function_literal(FunctionLiteral {
+                parameters: "gleam_eval_args",
+                body: &return_body,
+            });
+            format!("({function})({{ {values} }})")
+        }
     }
-    None
 }
 
 #[must_use]
@@ -165,20 +255,85 @@ fn is_local_variable(expression: &TypedExpr) -> bool {
     )
 }
 
-#[must_use]
-fn strip_yield_slice(
-    parameters: &[LoweredArgument],
-    position: YieldPosition,
-) -> Option<&[LoweredArgument]> {
-    match position {
-        YieldPosition::None => Some(parameters),
-        YieldPosition::Leading => parameters.split_first().map(|(_, rest)| rest),
-        YieldPosition::Trailing => parameters.split_last().map(|(_, rest)| rest),
+fn collect_planned_arguments<'module>(
+    arguments: &'module [CallArg<TypedExpr>],
+    expressions: &mut Vec<&'module TypedExpr>,
+    planned: &mut Vec<PlannedArgument>,
+) {
+    for argument in arguments {
+        let kind = match parse_argument(&argument.value) {
+            ParsedArgument::LiteralOptionNone => PlannedIntrinsicArg::LiteralOptionNone,
+            ParsedArgument::LiteralOptionSome(inner) => {
+                expressions.push(inner);
+                PlannedIntrinsicArg::LiteralOptionSome
+            }
+            ParsedArgument::Expression(expression) => {
+                expressions.push(expression);
+                PlannedIntrinsicArg::Expression
+            }
+        };
+        planned.push(PlannedArgument {
+            kind,
+            value_type: argument.value.type_(),
+        });
     }
 }
 
 #[must_use]
-fn render_receiver(expression: &str) -> String {
+fn intrinsic_member_target(expression: &TypedExpr) -> Option<IntrinsicKey<'_>> {
+    match expression {
+        TypedExpr::Var { constructor, .. } => match &constructor.variant {
+            ValueConstructorVariant::ModuleFn { module, name, .. }
+            | ValueConstructorVariant::ModuleConstant { module, name, .. } => Some(IntrinsicKey {
+                module: module.as_str(),
+                member: name.as_str(),
+            }),
+            ValueConstructorVariant::LocalVariable { .. }
+            | ValueConstructorVariant::Record { .. } => None,
+        },
+        TypedExpr::ModuleSelect {
+            module_name,
+            label,
+            constructor,
+            ..
+        } => match constructor {
+            ModuleValueConstructor::Fn { module, name, .. } => Some(IntrinsicKey {
+                module: module.as_str(),
+                member: name.as_str(),
+            }),
+            ModuleValueConstructor::Constant { .. } => Some(IntrinsicKey {
+                module: module_name.as_str(),
+                member: label.as_str(),
+            }),
+            ModuleValueConstructor::Record { .. } => None,
+        },
+        TypedExpr::Int { .. }
+        | TypedExpr::Float { .. }
+        | TypedExpr::String { .. }
+        | TypedExpr::Fn { .. }
+        | TypedExpr::List { .. }
+        | TypedExpr::Call { .. }
+        | TypedExpr::BinOp { .. }
+        | TypedExpr::RecordAccess { .. }
+        | TypedExpr::PositionalAccess { .. }
+        | TypedExpr::Tuple { .. }
+        | TypedExpr::TupleIndex { .. }
+        | TypedExpr::Todo { .. }
+        | TypedExpr::Panic { .. }
+        | TypedExpr::Echo { .. }
+        | TypedExpr::BitArray { .. }
+        | TypedExpr::RecordUpdate { .. }
+        | TypedExpr::NegateBool { .. }
+        | TypedExpr::NegateInt { .. }
+        | TypedExpr::Case { .. }
+        | TypedExpr::Block { .. }
+        | TypedExpr::Pipeline { .. }
+        | TypedExpr::Invalid { .. } => None,
+    }
+}
+
+#[must_use]
+pub(super) fn render_receiver(expression: &str) -> String {
     if is_luau_identifier(expression) {
         return expression.to_owned();
     }
@@ -186,20 +341,11 @@ fn render_receiver(expression: &str) -> String {
 }
 
 #[must_use]
-fn render_member_suffix(name: &str) -> String {
+pub(super) fn render_member_suffix(name: &str) -> String {
     if is_luau_identifier(name) {
         return format!(".{name}");
     }
     format!("[{}]", quote_string(name))
-}
-
-#[must_use]
-fn render_member_access(access: MemberAccess<'_>) -> String {
-    format!(
-        "{}{}",
-        render_receiver(access.receiver),
-        render_member_suffix(access.name),
-    )
 }
 
 #[must_use]
@@ -223,7 +369,10 @@ fn render_assignment_expression(assignment: AssignmentTarget<'_>) -> String {
         "gleam_target{} = gleam_value\nreturn nil",
         assignment.member_suffix
     );
-    let function = render_function_literal("gleam_target, gleam_value", &body);
+    let function = render_function_literal(FunctionLiteral {
+        parameters: "gleam_target, gleam_value",
+        body: &body,
+    });
     format!(
         "({function})({}, {})",
         assignment.receiver, assignment.value
@@ -231,7 +380,10 @@ fn render_assignment_expression(assignment: AssignmentTarget<'_>) -> String {
 }
 
 #[must_use]
-fn render_assignment(assignment: AssignmentTarget<'_>, position: EmitPosition) -> String {
+pub(super) fn render_assignment(
+    assignment: AssignmentTarget<'_>,
+    position: EmitPosition,
+) -> String {
     match position {
         EmitPosition::Statement => render_assignment_statement(assignment),
         EmitPosition::Expression => render_assignment_expression(assignment),
@@ -239,7 +391,7 @@ fn render_assignment(assignment: AssignmentTarget<'_>, position: EmitPosition) -
 }
 
 #[must_use]
-fn render_receiver_call_statement(call: ReceiverCall<'_>) -> String {
+pub(super) fn render_receiver_call_statement(call: ReceiverCall<'_>) -> String {
     if is_luau_identifier(call.receiver) {
         return format!("{}{}", call.receiver, call.call_suffix);
     }
@@ -250,86 +402,6 @@ fn render_receiver_call_statement(call: ReceiverCall<'_>) -> String {
     format!("do\n{}\nend", indent_lines(&body))
 }
 
-#[must_use]
-fn render_receiver_callback_action(
-    action: ReceiverCallbackAction<'_>,
-    receiver: &str,
-    callback_value: &str,
-    position: EmitPosition,
-) -> String {
-    match action {
-        ReceiverCallbackAction::PropertyAssign { member_suffix } => render_assignment(
-            AssignmentTarget {
-                receiver,
-                member_suffix,
-                value: callback_value,
-            },
-            position,
-        ),
-        ReceiverCallbackAction::EventConnect {
-            event_suffix,
-            connect_method,
-        } => {
-            let call_suffix = format!("{event_suffix}:{connect_method}({callback_value})");
-            match position {
-                EmitPosition::Statement => render_receiver_call_statement(ReceiverCall {
-                    receiver,
-                    call_suffix: &call_suffix,
-                }),
-                EmitPosition::Expression => {
-                    format!("({}{call_suffix})", render_receiver(receiver))
-                }
-            }
-        }
-        ReceiverCallbackAction::PropertyChanged {
-            helper,
-            quoted_property,
-        } => format!("{helper}({receiver}, {quoted_property}, {callback_value})"),
-    }
-}
-
-#[must_use]
-fn render_receiver_callback_bound_statement(
-    action: ReceiverCallbackAction<'_>,
-    target: &str,
-    callback_value: &str,
-) -> String {
-    match action {
-        ReceiverCallbackAction::PropertyAssign { member_suffix } => {
-            format!("{target}{member_suffix} = {callback_value}")
-        }
-        ReceiverCallbackAction::EventConnect {
-            event_suffix,
-            connect_method,
-        } => format!("{target}{event_suffix}:{connect_method}({callback_value})"),
-        ReceiverCallbackAction::PropertyChanged {
-            helper,
-            quoted_property,
-        } => format!("{helper}({target}, {quoted_property}, {callback_value})"),
-    }
-}
-
-#[must_use]
-fn render_receiver_callback_bound_return(
-    action: ReceiverCallbackAction<'_>,
-    target: &str,
-    callback_value: &str,
-) -> String {
-    match action {
-        ReceiverCallbackAction::PropertyAssign { member_suffix } => {
-            format!("{target}{member_suffix} = {callback_value}\nreturn nil")
-        }
-        ReceiverCallbackAction::EventConnect {
-            event_suffix,
-            connect_method,
-        } => format!("return ({target}{event_suffix}:{connect_method}({callback_value}))"),
-        ReceiverCallbackAction::PropertyChanged {
-            helper,
-            quoted_property,
-        } => format!("return ({helper}({target}, {quoted_property}, {callback_value}))"),
-    }
-}
-
 impl<'module> ModuleEmitter<'module, '_> {
     pub(in crate::luau) fn try_lower_intrinsic_call(
         &mut self,
@@ -338,13 +410,10 @@ impl<'module> ModuleEmitter<'module, '_> {
         location: SrcSpan,
         return_type: Arc<Type>,
     ) -> Result<Option<String>, CompileModuleError> {
-        let Some((module, function_name)) = function.module_function_name() else {
+        let Some(key) = intrinsic_member_target(function) else {
             return Ok(None);
         };
-        let Some(entry) = self.source.intrinsics.find(IntrinsicKey {
-            module,
-            function: function_name,
-        }) else {
+        let Some(entry) = self.source.intrinsics.find(key) else {
             return Ok(None);
         };
         let site = CallSite {
@@ -400,7 +469,8 @@ impl<'module> ModuleEmitter<'module, '_> {
         };
         let statement =
             self.lower_intrinsic_call_in_position(call.entry.intrinsic, call.arguments, &site)?;
-        Ok(Some(format!("{statement}\n{}", destination.render("nil"))))
+        let rendered = render_value_destination(destination, "nil");
+        Ok(Some(format!("{statement}\n{rendered}")))
     }
 
     fn lookup_intrinsic_call(
@@ -416,11 +486,8 @@ impl<'module> ModuleEmitter<'module, '_> {
         else {
             return None;
         };
-        let (module, function_name) = fun.module_function_name()?;
-        let entry = self.source.intrinsics.find(IntrinsicKey {
-            module,
-            function: function_name,
-        })?;
+        let key = intrinsic_member_target(fun)?;
+        let entry = self.source.intrinsics.find(key)?;
         Some(IntrinsicCall {
             entry,
             arguments,
@@ -429,70 +496,22 @@ impl<'module> ModuleEmitter<'module, '_> {
         })
     }
 
-    pub(in crate::luau) fn lower_intrinsic_function_body(
-        &mut self,
-        entry: IndexedIntrinsic<'module>,
-        function: &'module TypedFunction,
-        location: SrcSpan,
-    ) -> Result<String, CompileModuleError> {
-        let parameters = lower_parameter_names(&function.arguments)
-            .into_iter()
-            .zip(&function.arguments)
-            .map(|(expression, argument)| LoweredArgument {
-                expression,
-                value_type: argument.type_.clone(),
-            })
-            .collect::<Vec<_>>();
-        let yield_slot = yield_position(entry.intrinsic);
-        let Some(effective) = strip_yield_slice(&parameters, yield_slot) else {
-            return Err(self.refuse_arity(ArityMismatch {
-                location,
-                directive: entry.directive,
-                expected: "at least 1",
-                actual: 0,
-            }));
-        };
-        match statement_form(entry.intrinsic) {
-            IntrinsicStatementForm::NilMutation => {
-                let site = CallSite {
-                    directive: entry.directive,
-                    position: EmitPosition::Statement,
-                    location,
-                    return_type: function.return_type.clone(),
-                };
-                let statement =
-                    self.render_intrinsic_without_yield(entry.intrinsic, effective, &site)?;
-                Ok(format!("{statement}\nreturn nil"))
-            }
-            IntrinsicStatementForm::ExpressionOnly | IntrinsicStatementForm::Statement => {
-                let site = CallSite {
-                    directive: entry.directive,
-                    position: EmitPosition::Expression,
-                    location,
-                    return_type: function.return_type.clone(),
-                };
-                let expression =
-                    self.render_intrinsic_without_yield(entry.intrinsic, effective, &site)?;
-                Ok(format!("return {expression}"))
-            }
-        }
-    }
-
     fn lower_intrinsic_call_in_position(
         &mut self,
         intrinsic: RobloxIntrinsic<'module>,
         arguments: &'module [CallArg<TypedExpr>],
         site: &CallSite<'module>,
     ) -> Result<String, CompileModuleError> {
+        let registers = intrinsic_call_registers(intrinsic, arguments.len());
         let yield_placement = match yield_position(intrinsic) {
-            YieldPosition::None => {
-                let lowered = self.lower_arguments(arguments)?;
+            YieldPosition::NoYield => {
+                let lowered = self.lower_arguments(arguments, registers, site.location)?;
                 return self.render_intrinsic_without_yield(intrinsic, &lowered, site);
             }
             YieldPosition::Leading => EvaluatedYieldSide::Leading,
             YieldPosition::Trailing => EvaluatedYieldSide::Trailing,
         };
-        self.lower_yielding_intrinsic_call(intrinsic, arguments, yield_placement, site)
+        self.lower_yielding_intrinsic_call(intrinsic, arguments, yield_placement, registers, site)
     }
 
     fn lower_yielding_intrinsic_call(
@@ -500,6 +519,7 @@ impl<'module> ModuleEmitter<'module, '_> {
         intrinsic: RobloxIntrinsic<'module>,
         arguments: &'module [CallArg<TypedExpr>],
         yield_placement: EvaluatedYieldSide,
+        registers: usize,
         site: &CallSite<'module>,
     ) -> Result<String, CompileModuleError> {
         let split = match yield_placement {
@@ -515,85 +535,142 @@ impl<'module> ModuleEmitter<'module, '_> {
             }));
         };
         if is_local_variable(&yield_argument.value) {
-            let lowered = self.lower_arguments(rest)?;
+            let lowered = self.lower_arguments(rest, registers, site.location)?;
             return self.render_intrinsic_without_yield(intrinsic, &lowered, site);
         }
-        self.lower_with_evaluated_yield(intrinsic, yield_argument, rest, yield_placement, site)
+        self.lower_with_evaluated_yield(
+            intrinsic,
+            YieldCallParts {
+                yield_argument,
+                other_arguments: rest,
+                yield_side: yield_placement,
+                registers,
+            },
+            site,
+        )
+    }
+
+    fn choose_evaluated_yield_storage(&self, evaluated_count: usize) -> EvaluatedYieldStorage {
+        if evaluated_count > MAX_DIRECT_FUNCTION_PARAMS
+            || self.active_frame_locals().saturating_add(evaluated_count) > SAFE_LOCAL_CEILING
+        {
+            return EvaluatedYieldStorage::PackedTable;
+        }
+        EvaluatedYieldStorage::DirectBindings
     }
 
     fn lower_with_evaluated_yield(
         &mut self,
         intrinsic: RobloxIntrinsic<'module>,
-        yield_argument: &'module CallArg<TypedExpr>,
-        other_arguments: &'module [CallArg<TypedExpr>],
-        yield_side: EvaluatedYieldSide,
+        parts: YieldCallParts<'module>,
         site: &CallSite<'module>,
     ) -> Result<String, CompileModuleError> {
-        let mut evaluated_pairs = Vec::with_capacity(other_arguments.len() + 1);
-        let mut synthetic = Vec::with_capacity(other_arguments.len());
-        match yield_side {
+        let mut expr_refs = Vec::with_capacity(parts.other_arguments.len().saturating_add(1));
+        let mut planned = Vec::with_capacity(parts.other_arguments.len());
+        match parts.yield_side {
             EvaluatedYieldSide::Leading => {
-                evaluated_pairs.push((
-                    "_gleam_yield".to_owned(),
-                    self.lower_expression(&yield_argument.value)?,
-                ));
-                self.push_synthetic_arguments(
-                    other_arguments,
+                expr_refs.push(&parts.yield_argument.value);
+                collect_planned_arguments(parts.other_arguments, &mut expr_refs, &mut planned);
+            }
+            EvaluatedYieldSide::Trailing => {
+                collect_planned_arguments(parts.other_arguments, &mut expr_refs, &mut planned);
+                expr_refs.push(&parts.yield_argument.value);
+            }
+        }
+        let lowered_exprs = self.lower_ordered_expressions(&expr_refs, parts.registers)?;
+        let counts = OperandCounts {
+            expected: expr_refs.len(),
+            actual: lowered_exprs.len(),
+            location: site.location,
+        };
+        let mut expr_iter = lowered_exprs.into_iter();
+        let mut evaluated_pairs = Vec::with_capacity(counts.expected);
+        let mut synthetic = Vec::with_capacity(planned.len());
+        match parts.yield_side {
+            EvaluatedYieldSide::Leading => {
+                let yield_value = self.next_lowered_operand(&mut expr_iter, counts)?;
+                evaluated_pairs.push(("_gleam_yield".to_owned(), yield_value));
+                self.push_planned_synthetic_arguments(
+                    planned,
+                    &mut expr_iter,
+                    counts,
                     &mut evaluated_pairs,
                     &mut synthetic,
                 )?;
             }
             EvaluatedYieldSide::Trailing => {
-                self.push_synthetic_arguments(
-                    other_arguments,
+                self.push_planned_synthetic_arguments(
+                    planned,
+                    &mut expr_iter,
+                    counts,
                     &mut evaluated_pairs,
                     &mut synthetic,
                 )?;
-                evaluated_pairs.push((
-                    "_gleam_yield".to_owned(),
-                    self.lower_expression(&yield_argument.value)?,
-                ));
+                let yield_value = self.next_lowered_operand(&mut expr_iter, counts)?;
+                evaluated_pairs.push(("_gleam_yield".to_owned(), yield_value));
             }
         }
-        let body = self.render_intrinsic_without_yield(intrinsic, &synthetic, site)?;
-        match site.position {
-            EmitPosition::Statement => {
-                let mut lines = evaluated_pairs
-                    .into_iter()
-                    .map(|(name, value)| format!("local {name} = {value}"))
-                    .collect::<Vec<_>>();
-                lines.push(body);
-                Ok(format!("do\n{}\nend", indent_lines(&lines.join("\n"))))
-            }
-            EmitPosition::Expression => {
-                let parameters = evaluated_pairs
-                    .iter()
-                    .map(|(name, _)| name.as_str())
-                    .collect::<Vec<_>>()
-                    .join(", ");
-                let values = evaluated_pairs
-                    .iter()
-                    .map(|(_, value)| value.as_str())
-                    .collect::<Vec<_>>()
-                    .join(", ");
-                let function = render_function_literal(&parameters, &format!("return {body}"));
-                Ok(format!("({function})({values})"))
-            }
-        }
+        let storage = self.choose_evaluated_yield_storage(evaluated_pairs.len());
+        let lowered_synthetic = synthetic
+            .into_iter()
+            .map(|argument| LoweredArgument {
+                value: match argument.value {
+                    SyntheticArgumentValue::LiteralOptionNone => {
+                        LoweredArgumentValue::LiteralOptionNone
+                    }
+                    SyntheticArgumentValue::LiteralOptionSome(slot) => {
+                        let rendered = render_evaluated_slot(slot, storage);
+                        LoweredArgumentValue::LiteralOptionSome(rendered)
+                    }
+                    SyntheticArgumentValue::Expression(slot) => {
+                        LoweredArgumentValue::Expression(render_evaluated_slot(slot, storage))
+                    }
+                },
+                value_type: argument.value_type,
+            })
+            .collect::<Vec<_>>();
+        let body = self.render_intrinsic_without_yield(intrinsic, &lowered_synthetic, site)?;
+        Ok(render_evaluated_yield_call(
+            evaluated_pairs,
+            body,
+            site.position,
+            storage,
+        ))
     }
 
-    fn push_synthetic_arguments(
-        &mut self,
-        arguments: &'module [CallArg<TypedExpr>],
+    fn push_planned_synthetic_arguments(
+        &self,
+        planned: Vec<PlannedArgument>,
+        expr_iter: &mut std::vec::IntoIter<String>,
+        counts: OperandCounts,
         evaluated_pairs: &mut Vec<(String, String)>,
-        synthetic: &mut Vec<LoweredArgument>,
+        synthetic: &mut Vec<SyntheticArgument>,
     ) -> Result<(), CompileModuleError> {
-        for (index, argument) in arguments.iter().enumerate() {
-            let parameter = format!("gleam_arg_{index}");
-            evaluated_pairs.push((parameter.clone(), self.lower_expression(&argument.value)?));
-            synthetic.push(LoweredArgument {
-                expression: parameter,
-                value_type: argument.value.type_(),
+        for (index, argument) in planned.into_iter().enumerate() {
+            let value = match argument.kind {
+                PlannedIntrinsicArg::LiteralOptionNone => SyntheticArgumentValue::LiteralOptionNone,
+                PlannedIntrinsicArg::LiteralOptionSome => {
+                    let direct_name = format!("gleam_arg_{index}");
+                    let lowered = self.next_lowered_operand(expr_iter, counts)?;
+                    evaluated_pairs.push((direct_name.clone(), lowered));
+                    SyntheticArgumentValue::LiteralOptionSome(EvaluatedSlot {
+                        direct_name,
+                        table_index: evaluated_pairs.len(),
+                    })
+                }
+                PlannedIntrinsicArg::Expression => {
+                    let direct_name = format!("gleam_arg_{index}");
+                    let lowered = self.next_lowered_operand(expr_iter, counts)?;
+                    evaluated_pairs.push((direct_name.clone(), lowered));
+                    SyntheticArgumentValue::Expression(EvaluatedSlot {
+                        direct_name,
+                        table_index: evaluated_pairs.len(),
+                    })
+                }
+            };
+            synthetic.push(SyntheticArgument {
+                value,
+                value_type: argument.value_type,
             });
         }
         Ok(())
@@ -602,20 +679,55 @@ impl<'module> ModuleEmitter<'module, '_> {
     fn lower_arguments(
         &mut self,
         arguments: &'module [CallArg<TypedExpr>],
+        registers: usize,
+        location: SrcSpan,
     ) -> Result<Vec<LoweredArgument>, CompileModuleError> {
-        arguments
-            .iter()
-            .map(|argument| {
-                let expression = self.lower_expression(&argument.value)?;
-                Ok(LoweredArgument {
-                    expression,
-                    value_type: argument.value.type_(),
-                })
-            })
-            .collect()
+        let mut expr_refs = Vec::with_capacity(arguments.len());
+        let mut planned = Vec::with_capacity(arguments.len());
+        collect_planned_arguments(arguments, &mut expr_refs, &mut planned);
+        let lowered_exprs = self.lower_ordered_expressions(&expr_refs, registers)?;
+        let counts = OperandCounts {
+            expected: expr_refs.len(),
+            actual: lowered_exprs.len(),
+            location,
+        };
+        let mut expr_iter = lowered_exprs.into_iter();
+        let mut lowered = Vec::with_capacity(planned.len());
+        for argument in planned {
+            let value = match argument.kind {
+                PlannedIntrinsicArg::LiteralOptionNone => LoweredArgumentValue::LiteralOptionNone,
+                PlannedIntrinsicArg::LiteralOptionSome => LoweredArgumentValue::LiteralOptionSome(
+                    self.next_lowered_operand(&mut expr_iter, counts)?,
+                ),
+                PlannedIntrinsicArg::Expression => LoweredArgumentValue::Expression(
+                    self.next_lowered_operand(&mut expr_iter, counts)?,
+                ),
+            };
+            lowered.push(LoweredArgument {
+                value,
+                value_type: argument.value_type,
+            });
+        }
+        Ok(lowered)
     }
 
-    fn render_intrinsic_without_yield(
+    fn next_lowered_operand(
+        &self,
+        expr_iter: &mut std::vec::IntoIter<String>,
+        counts: OperandCounts,
+    ) -> Result<String, CompileModuleError> {
+        expr_iter.next().ok_or_else(|| {
+            self.refuse(
+                counts.location,
+                LuauRefusal::UnexpectedOperandCount {
+                    expected: counts.expected,
+                    actual: counts.actual,
+                },
+            )
+        })
+    }
+
+    pub(super) fn render_intrinsic_without_yield(
         &mut self,
         intrinsic: RobloxIntrinsic<'module>,
         arguments: &[LoweredArgument],
@@ -640,13 +752,13 @@ impl<'module> ModuleEmitter<'module, '_> {
             RobloxIntrinsic::TaskDelay => self.render_task_delay(arguments, site),
             RobloxIntrinsic::EventConnect { name } => self.render_event_connection(
                 &render_member_suffix(name),
-                ConnectionKind::Connect,
+                ConnectionMethod::CONNECT,
                 arguments,
                 site,
             ),
             RobloxIntrinsic::EventOnce { name } => self.render_event_connection(
                 &render_member_suffix(name),
-                ConnectionKind::Once,
+                ConnectionMethod::ONCE,
                 arguments,
                 site,
             ),
@@ -657,10 +769,10 @@ impl<'module> ModuleEmitter<'module, '_> {
                 self.render_property_changed_connect(name, arguments, site)
             }
             RobloxIntrinsic::SignalConnect => {
-                self.render_event_connection("", ConnectionKind::Connect, arguments, site)
+                self.render_event_connection("", ConnectionMethod::CONNECT, arguments, site)
             }
             RobloxIntrinsic::SignalOnce => {
-                self.render_event_connection("", ConnectionKind::Once, arguments, site)
+                self.render_event_connection("", ConnectionMethod::ONCE, arguments, site)
             }
             RobloxIntrinsic::SignalWait => self.render_signal_wait(arguments, site),
             RobloxIntrinsic::Narrowing(narrowing) => {
@@ -670,555 +782,15 @@ impl<'module> ModuleEmitter<'module, '_> {
             RobloxIntrinsic::Operator(operator) => {
                 self.render_operator_intrinsic(operator, arguments, site)
             }
-        }
-    }
-
-    fn render_zero_arity_intrinsic(
-        &self,
-        zero_arity: ZeroArityIntrinsic<'module>,
-        arguments: &[LoweredArgument],
-        site: &CallSite<'module>,
-    ) -> Result<String, CompileModuleError> {
-        let [] = arguments else {
-            return Err(self.refuse_arity(ArityMismatch {
-                location: site.location,
-                directive: site.directive,
-                expected: "0",
-                actual: arguments.len(),
-            }));
-        };
-        match zero_arity {
-            ZeroArityIntrinsic::InstanceNew { class_name } => {
-                Ok(format!("Instance.new({})", quote_string(class_name)))
-            }
-            ZeroArityIntrinsic::GetService { service_name } => {
-                Ok(format!("game:GetService({})", quote_string(service_name)))
-            }
-            ZeroArityIntrinsic::Global { name } => Ok(name.to_owned()),
-            ZeroArityIntrinsic::EnumItem {
-                enum_name,
-                item_name,
-            } => Ok(format!(
-                "Enum{}{}",
-                render_member_suffix(enum_name),
-                render_member_suffix(item_name),
-            )),
-        }
-    }
-
-    fn render_property_intrinsic(
-        &mut self,
-        property: PropertyIntrinsic<'module>,
-        arguments: &[LoweredArgument],
-        site: &CallSite<'module>,
-    ) -> Result<String, CompileModuleError> {
-        match property {
-            PropertyIntrinsic::Get { name } => {
-                let receiver = self.expect_one_argument(arguments, site)?;
-                Ok(render_member_access(MemberAccess {
-                    receiver: &receiver.expression,
-                    name,
-                }))
-            }
-            PropertyIntrinsic::GetOption { name } => {
-                let receiver = self.expect_one_argument(arguments, site)?;
-                let access = render_member_access(MemberAccess {
-                    receiver: &receiver.expression,
-                    name,
-                });
-                let helper = option_from_luau_helper(site.return_type.clone());
-                Ok(self.call_runtime_one(helper, &access))
-            }
-            PropertyIntrinsic::GetList { name } => {
-                let receiver = self.expect_one_argument(arguments, site)?;
-                let access = render_member_access(MemberAccess {
-                    receiver: &receiver.expression,
-                    name,
-                });
-                Ok(self.call_runtime_one(RobloxRuntimeHelper::ArrayToList, &access))
-            }
-            PropertyIntrinsic::Set { name } => {
-                let (receiver, value) = self.expect_two_arguments(arguments, site)?;
-                let converted_value = self.convert_property_value(value);
-                let suffix = render_member_suffix(name);
-                Ok(render_assignment(
-                    AssignmentTarget {
-                        receiver: &receiver.expression,
-                        member_suffix: &suffix,
-                        value: &converted_value,
-                    },
-                    site.position,
-                ))
-            }
-            PropertyIntrinsic::SetOption { name } => {
-                let (receiver, option_value) = self.expect_two_arguments(arguments, site)?;
-                let helper = option_to_luau_helper(option_value.value_type.clone());
-                let unwrapped = self.call_runtime_one(helper, &option_value.expression);
-                let suffix = render_member_suffix(name);
-                Ok(render_assignment(
-                    AssignmentTarget {
-                        receiver: &receiver.expression,
-                        member_suffix: &suffix,
-                        value: &unwrapped,
-                    },
-                    site.position,
-                ))
-            }
-            PropertyIntrinsic::CallbackSet { name } => {
-                self.render_callback_set(name, arguments, site)
+            RobloxIntrinsic::Pcall { yield_mode } => self.render_pcall(yield_mode, arguments, site),
+            RobloxIntrinsic::Identity => self.render_identity(arguments, site),
+            RobloxIntrinsic::Array(operation) => {
+                Ok(self.render_array_operation(operation, arguments, site.position))
             }
         }
     }
 
-    fn render_callback_set(
-        &mut self,
-        callback_property: &str,
-        arguments: &[LoweredArgument],
-        site: &CallSite<'module>,
-    ) -> Result<String, CompileModuleError> {
-        let (receiver, callback) = self.expect_two_arguments(arguments, site)?;
-        let suffix = render_member_suffix(callback_property);
-        let signature = classify_callback_signature(callback.value_type.clone());
-        Ok(
-            self.render_receiver_callback_binding(&ReceiverCallbackBinding {
-                receiver: &receiver.expression,
-                callback: &callback.expression,
-                wrapper: callback_signature_wrapper(&signature),
-                action: ReceiverCallbackAction::PropertyAssign {
-                    member_suffix: &suffix,
-                },
-                position: site.position,
-            }),
-        )
-    }
-
-    fn render_receiver_callback_binding(
-        &mut self,
-        binding: &ReceiverCallbackBinding<'_>,
-    ) -> String {
-        let ReceiverCallbackBinding {
-            receiver,
-            callback,
-            wrapper,
-            action,
-            position,
-        } = binding;
-        let Some(wrapper) = *wrapper else {
-            return render_receiver_callback_action(*action, receiver, callback, *position);
-        };
-        if is_luau_identifier(callback) {
-            let marshalled_callback = self.wrap_callback(callback, wrapper);
-            return render_receiver_callback_action(
-                *action,
-                receiver,
-                &marshalled_callback,
-                *position,
-            );
-        }
-        let marshalled_callback = self.wrap_callback("gleam_callback", wrapper);
-        match *position {
-            EmitPosition::Statement => {
-                let statement = render_receiver_callback_bound_statement(
-                    *action,
-                    "gleam_target",
-                    &marshalled_callback,
-                );
-                let body = format!(
-                    "local gleam_target = {receiver}\nlocal gleam_callback = {callback}\n{statement}"
-                );
-                format!("do\n{}\nend", indent_lines(&body))
-            }
-            EmitPosition::Expression => {
-                let return_body = render_receiver_callback_bound_return(
-                    *action,
-                    "gleam_target",
-                    &marshalled_callback,
-                );
-                let invoker = render_function_literal("gleam_target, gleam_callback", &return_body);
-                format!("({invoker})({receiver}, {callback})")
-            }
-        }
-    }
-
-    fn wrap_callback(&mut self, callback_name: &str, wrapper: CallbackWrapper<'_>) -> String {
-        match wrapper {
-            CallbackWrapper::Parameters(conversions) => {
-                self.render_wrapped_callback(callback_name, conversions)
-            }
-            CallbackWrapper::Signature(signature) => {
-                self.render_wrapped_callback_with_return(callback_name, signature)
-            }
-        }
-    }
-
-    fn render_narrowing_intrinsic(
-        &mut self,
-        narrowing: NarrowingIntrinsic,
-        arguments: &[LoweredArgument],
-        site: &CallSite<'module>,
-    ) -> Result<String, CompileModuleError> {
-        match narrowing {
-            NarrowingIntrinsic::Narrow => {
-                let (instance, class_token) = self.expect_two_arguments(arguments, site)?;
-                let helper = self.insert_roblox_runtime(RobloxRuntimeHelper::Narrow);
-                Ok(format!(
-                    "{helper}({}, {})",
-                    instance.expression,
-                    render_positional_field(&class_token.expression, 0),
-                ))
-            }
-            NarrowingIntrinsic::FindChildAs => {
-                let ThreeArguments {
-                    first: parent,
-                    second: name,
-                    third: class_token,
-                } = self.expect_three_arguments(arguments, site)?;
-                let helper = self.insert_roblox_runtime(RobloxRuntimeHelper::FindChildAs);
-                Ok(format!(
-                    "{helper}({}, {}, {})",
-                    parent.expression,
-                    name.expression,
-                    render_positional_field(&class_token.expression, 0),
-                ))
-            }
-            NarrowingIntrinsic::WaitChildAs => {
-                let ThreeArguments {
-                    first: parent,
-                    second: name,
-                    third: class_token,
-                } = self.expect_three_arguments(arguments, site)?;
-                let helper = self.insert_roblox_runtime(RobloxRuntimeHelper::WaitChildAs);
-                Ok(format!(
-                    "{helper}({}, {}, {})",
-                    parent.expression,
-                    name.expression,
-                    render_positional_field(&class_token.expression, 0),
-                ))
-            }
-            NarrowingIntrinsic::FindChildWhichIsA => {
-                let ThreeArguments {
-                    first: parent,
-                    second: class_token,
-                    third: recursive,
-                } = self.expect_three_arguments(arguments, site)?;
-                let call_suffix = format!(
-                    ":FindFirstChildWhichIsA({}, {})",
-                    render_positional_field(&class_token.expression, 0),
-                    recursive.expression,
-                );
-                match site.position {
-                    EmitPosition::Statement => Ok(render_receiver_call_statement(ReceiverCall {
-                        receiver: &parent.expression,
-                        call_suffix: &call_suffix,
-                    })),
-                    EmitPosition::Expression => {
-                        let call =
-                            format!("({}{call_suffix})", render_receiver(&parent.expression));
-                        Ok(self.call_runtime_one(RobloxRuntimeHelper::Option, &call))
-                    }
-                }
-            }
-            NarrowingIntrinsic::FindAncestorWhichIsA => {
-                let (child, class_token) = self.expect_two_arguments(arguments, site)?;
-                let call_suffix = format!(
-                    ":FindFirstAncestorWhichIsA({})",
-                    render_positional_field(&class_token.expression, 0),
-                );
-                match site.position {
-                    EmitPosition::Statement => Ok(render_receiver_call_statement(ReceiverCall {
-                        receiver: &child.expression,
-                        call_suffix: &call_suffix,
-                    })),
-                    EmitPosition::Expression => {
-                        let call = format!("({}{call_suffix})", render_receiver(&child.expression));
-                        Ok(self.call_runtime_one(RobloxRuntimeHelper::Option, &call))
-                    }
-                }
-            }
-        }
-    }
-
-    fn render_cell_intrinsic(
-        &self,
-        cell: CellIntrinsic,
-        arguments: &[LoweredArgument],
-        site: &CallSite<'module>,
-    ) -> Result<String, CompileModuleError> {
-        match cell {
-            CellIntrinsic::New => {
-                let initial = self.expect_one_argument(arguments, site)?;
-                Ok(format!("{{ value = {} }}", initial.expression))
-            }
-            CellIntrinsic::Get => {
-                let target = self.expect_one_argument(arguments, site)?;
-                Ok(format!("{}.value", render_receiver(&target.expression)))
-            }
-            CellIntrinsic::Set => {
-                let (target, next) = self.expect_two_arguments(arguments, site)?;
-                Ok(render_assignment(
-                    AssignmentTarget {
-                        receiver: &target.expression,
-                        member_suffix: ".value",
-                        value: &next.expression,
-                    },
-                    site.position,
-                ))
-            }
-        }
-    }
-
-    fn render_operator_intrinsic(
-        &self,
-        operator: OperatorIntrinsic,
-        arguments: &[LoweredArgument],
-        site: &CallSite<'module>,
-    ) -> Result<String, CompileModuleError> {
-        match operator {
-            OperatorIntrinsic::Add => self.render_infix_operator("+", arguments, site),
-            OperatorIntrinsic::Subtract => self.render_infix_operator("-", arguments, site),
-            OperatorIntrinsic::Multiply => self.render_infix_operator("*", arguments, site),
-            OperatorIntrinsic::Divide => self.render_infix_operator("/", arguments, site),
-            OperatorIntrinsic::Negate => {
-                let operand = self.expect_one_argument(arguments, site)?;
-                Ok(format!("(-({}))", operand.expression))
-            }
-        }
-    }
-
-    fn render_infix_operator(
-        &self,
-        symbol: &str,
-        arguments: &[LoweredArgument],
-        site: &CallSite<'module>,
-    ) -> Result<String, CompileModuleError> {
-        let (left, right) = self.expect_two_arguments(arguments, site)?;
-        Ok(format!(
-            "(({}) {symbol} ({}))",
-            left.expression, right.expression
-        ))
-    }
-
-    fn render_method(
-        &mut self,
-        name: &str,
-        return_kind: MethodReturn,
-        arguments: &[LoweredArgument],
-        site: &CallSite<'module>,
-    ) -> Result<String, CompileModuleError> {
-        let Some((receiver, method_arguments)) = arguments.split_first() else {
-            return Err(self.refuse_arity(ArityMismatch {
-                location: site.location,
-                directive: site.directive,
-                expected: "at least 1",
-                actual: 0,
-            }));
-        };
-        let rendered_arguments = self.convert_native_arguments(method_arguments);
-        let call_suffix = format!(":{name}({rendered_arguments})");
-        match site.position {
-            EmitPosition::Statement => Ok(render_receiver_call_statement(ReceiverCall {
-                receiver: &receiver.expression,
-                call_suffix: &call_suffix,
-            })),
-            EmitPosition::Expression => {
-                let raw_call = format!("{}{call_suffix}", render_receiver(&receiver.expression));
-                let single_call = format!("({raw_call})");
-                match return_kind {
-                    MethodReturn::Direct => Ok(single_call),
-                    MethodReturn::Option => {
-                        let helper = option_from_luau_helper(site.return_type.clone());
-                        Ok(self.call_runtime_one(helper, &single_call))
-                    }
-                    MethodReturn::List => {
-                        Ok(self.call_runtime_one(RobloxRuntimeHelper::ArrayToList, &single_call))
-                    }
-                    MethodReturn::Tuple => {
-                        Ok(self.render_native_tuple_return(&raw_call, site.return_type.clone()))
-                    }
-                }
-            }
-        }
-    }
-
-    fn render_global_call(
-        &mut self,
-        target: GlobalCallTarget<'_>,
-        arguments: &[LoweredArgument],
-        position: EmitPosition,
-    ) -> String {
-        let path = target.render_path();
-        let rendered_arguments = self.convert_native_arguments(arguments);
-        match position {
-            EmitPosition::Statement => format!("{path}({rendered_arguments})"),
-            EmitPosition::Expression => format!("({path}({rendered_arguments}))"),
-        }
-    }
-
-    fn render_task_spawn(
-        &self,
-        function: TaskSpawnFunction,
-        arguments: &[LoweredArgument],
-        site: &CallSite<'module>,
-    ) -> Result<String, CompileModuleError> {
-        let run = self.expect_one_argument(arguments, site)?;
-        let task_function = match function {
-            TaskSpawnFunction::Spawn => "task.spawn",
-            TaskSpawnFunction::Defer => "task.defer",
-        };
-        if is_luau_identifier(&run.expression) {
-            let closure = render_function_literal("", &format!("return {}(nil)", run.expression));
-            return Ok(match site.position {
-                EmitPosition::Statement => format!("{task_function}({closure})"),
-                EmitPosition::Expression => format!("({task_function}({closure}))"),
-            });
-        }
-        let closure = render_function_literal("", "return gleam_run(nil)");
-        Ok(match site.position {
-            EmitPosition::Statement => {
-                let body = format!(
-                    "local gleam_run = {}\n{task_function}({closure})",
-                    run.expression
-                );
-                format!("do\n{}\nend", indent_lines(&body))
-            }
-            EmitPosition::Expression => {
-                let wrapper = render_function_literal(
-                    "gleam_run",
-                    &format!("return {task_function}({closure})"),
-                );
-                format!("({wrapper})({})", run.expression)
-            }
-        })
-    }
-
-    fn render_task_delay(
-        &self,
-        arguments: &[LoweredArgument],
-        site: &CallSite<'module>,
-    ) -> Result<String, CompileModuleError> {
-        let (seconds, run) = self.expect_two_arguments(arguments, site)?;
-        if is_luau_identifier(&run.expression) {
-            let closure = render_function_literal("", &format!("return {}(nil)", run.expression));
-            return Ok(match site.position {
-                EmitPosition::Statement => format!("task.delay({}, {closure})", seconds.expression),
-                EmitPosition::Expression => {
-                    format!("(task.delay({}, {closure}))", seconds.expression)
-                }
-            });
-        }
-        let closure = render_function_literal("", "return gleam_run(nil)");
-        Ok(match site.position {
-            EmitPosition::Statement => {
-                let body = format!(
-                    "local gleam_seconds = {}\nlocal gleam_run = {}\ntask.delay(gleam_seconds, {closure})",
-                    seconds.expression, run.expression
-                );
-                format!("do\n{}\nend", indent_lines(&body))
-            }
-            EmitPosition::Expression => {
-                let wrapper = render_function_literal(
-                    "gleam_seconds, gleam_run",
-                    &format!("return task.delay(gleam_seconds, {closure})"),
-                );
-                format!("({wrapper})({}, {})", seconds.expression, run.expression)
-            }
-        })
-    }
-
-    fn render_event_connection(
-        &mut self,
-        event_suffix: &str,
-        kind: ConnectionKind,
-        arguments: &[LoweredArgument],
-        site: &CallSite<'module>,
-    ) -> Result<String, CompileModuleError> {
-        let (receiver, callback) = self.expect_two_arguments(arguments, site)?;
-        let conversions = classify_callback_parameters(callback.value_type.clone());
-        Ok(
-            self.render_receiver_callback_binding(&ReceiverCallbackBinding {
-                receiver: &receiver.expression,
-                callback: &callback.expression,
-                wrapper: callback_parameters_wrapper(&conversions),
-                action: ReceiverCallbackAction::EventConnect {
-                    event_suffix,
-                    connect_method: kind.method_name(),
-                },
-                position: site.position,
-            }),
-        )
-    }
-
-    fn render_event_wait(
-        &mut self,
-        event_name: &str,
-        return_kind: EventWaitReturn,
-        arguments: &[LoweredArgument],
-        site: &CallSite<'module>,
-    ) -> Result<String, CompileModuleError> {
-        let receiver = self.expect_one_argument(arguments, site)?;
-        let call_suffix = format!("{}:Wait()", render_member_suffix(event_name));
-        match site.position {
-            EmitPosition::Statement => Ok(render_receiver_call_statement(ReceiverCall {
-                receiver: &receiver.expression,
-                call_suffix: &call_suffix,
-            })),
-            EmitPosition::Expression => {
-                let raw_call = format!("{}{call_suffix}", render_receiver(&receiver.expression));
-                match return_kind {
-                    EventWaitReturn::Direct => {
-                        Ok(self.render_native_return(&raw_call, site.return_type.clone()))
-                    }
-                    EventWaitReturn::Tuple => {
-                        Ok(self.render_native_tuple_return(&raw_call, site.return_type.clone()))
-                    }
-                }
-            }
-        }
-    }
-
-    fn render_signal_wait(
-        &mut self,
-        arguments: &[LoweredArgument],
-        site: &CallSite<'module>,
-    ) -> Result<String, CompileModuleError> {
-        let signal = self.expect_one_argument(arguments, site)?;
-        match site.position {
-            EmitPosition::Statement => Ok(render_receiver_call_statement(ReceiverCall {
-                receiver: &signal.expression,
-                call_suffix: ":Wait()",
-            })),
-            EmitPosition::Expression => {
-                let raw_call = format!("{}:Wait()", render_receiver(&signal.expression));
-                Ok(self.render_native_return(&raw_call, site.return_type.clone()))
-            }
-        }
-    }
-
-    fn render_property_changed_connect(
-        &mut self,
-        property_name: &str,
-        arguments: &[LoweredArgument],
-        site: &CallSite<'module>,
-    ) -> Result<String, CompileModuleError> {
-        let (receiver, callback) = self.expect_two_arguments(arguments, site)?;
-        let helper = self.insert_roblox_runtime(RobloxRuntimeHelper::PropertyChanged);
-        let quoted_property = quote_string(property_name);
-        let conversions = classify_callback_parameters(callback.value_type.clone());
-        Ok(
-            self.render_receiver_callback_binding(&ReceiverCallbackBinding {
-                receiver: &receiver.expression,
-                callback: &callback.expression,
-                wrapper: callback_parameters_wrapper(&conversions),
-                action: ReceiverCallbackAction::PropertyChanged {
-                    helper,
-                    quoted_property: &quoted_property,
-                },
-                position: site.position,
-            }),
-        )
-    }
-
-    fn expect_one_argument<'a>(
+    pub(super) fn expect_one_argument<'a>(
         &self,
         arguments: &'a [LoweredArgument],
         site: &CallSite<'module>,
@@ -1234,7 +806,7 @@ impl<'module> ModuleEmitter<'module, '_> {
         Ok(first)
     }
 
-    fn expect_two_arguments<'a>(
+    pub(super) fn expect_two_arguments<'a>(
         &self,
         arguments: &'a [LoweredArgument],
         site: &CallSite<'module>,
@@ -1250,7 +822,7 @@ impl<'module> ModuleEmitter<'module, '_> {
         Ok((first, second))
     }
 
-    fn expect_three_arguments<'a>(
+    pub(super) fn expect_three_arguments<'a>(
         &self,
         arguments: &'a [LoweredArgument],
         site: &CallSite<'module>,
@@ -1270,7 +842,7 @@ impl<'module> ModuleEmitter<'module, '_> {
         })
     }
 
-    fn refuse_arity(&self, mismatch: ArityMismatch<'_>) -> CompileModuleError {
+    pub(super) fn refuse_arity(&self, mismatch: ArityMismatch<'_>) -> CompileModuleError {
         self.refuse(
             mismatch.location,
             LuauRefusal::InvalidRobloxIntrinsicArity {

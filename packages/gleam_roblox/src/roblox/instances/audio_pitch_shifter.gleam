@@ -1,7 +1,7 @@
 import roblox/enums/audio_window_size
 import roblox/types.{
-  type AudioPitchShifter, type ClassToken, type Connection, type Instance,
-  type Unknown, type Variant, type Wire, type Yield,
+  type Array, type AudioPitchShifter, type ClassToken, type Connection,
+  type Instance, type Unknown, type Variant, type Wire, type Yield,
 }
 
 /// Class token for narrowing values to `AudioPitchShifter`.
@@ -43,19 +43,19 @@ pub fn set_window_size(
 ) -> Nil
 
 /// Calls `AudioPitchShifter:GetConnectedWires`.
-@external(javascript, "roblox:method_list", "GetConnectedWires")
+@external(javascript, "roblox:method_array", "GetConnectedWires")
 pub fn get_connected_wires(
   self: Instance(AudioPitchShifter),
   pin pin: String,
-) -> List(Instance(Unknown))
+) -> Array(Instance(Unknown))
 
 /// Calls `AudioPitchShifter:GetInputPins`.
-@external(javascript, "roblox:method_list", "GetInputPins")
-pub fn get_input_pins(self: Instance(AudioPitchShifter)) -> List(Variant)
+@external(javascript, "roblox:method_array", "GetInputPins")
+pub fn get_input_pins(self: Instance(AudioPitchShifter)) -> Array(Variant)
 
 /// Calls `AudioPitchShifter:GetOutputPins`.
-@external(javascript, "roblox:method_list", "GetOutputPins")
-pub fn get_output_pins(self: Instance(AudioPitchShifter)) -> List(Variant)
+@external(javascript, "roblox:method_array", "GetOutputPins")
+pub fn get_output_pins(self: Instance(AudioPitchShifter)) -> Array(Variant)
 
 /// Connects to the `AudioPitchShifter.WiringChanged` event.
 @external(javascript, "roblox:event_connect", "WiringChanged")

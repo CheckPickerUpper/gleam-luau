@@ -1,8 +1,8 @@
 import gleam/option.{type Option}
 import roblox/types.{
-  type Actor, type ClassToken, type Connection, type Instance, type Model,
-  type PVInstance, type SecurityCapabilities, type Signal, type Unknown,
-  type Variant, type Yield,
+  type Actor, type Array, type ClassToken, type Connection, type Instance,
+  type Model, type PVInstance, type SecurityCapabilities, type Signal,
+  type Unknown, type Variant, type Yield,
 }
 
 /// Class token for narrowing values to `Instance`.
@@ -206,12 +206,12 @@ pub fn get_attribute_changed_signal(
 pub fn get_attributes(self: Instance(sub)) -> Variant
 
 /// Calls `Instance:GetChildren`.
-@external(javascript, "roblox:method_list", "GetChildren")
-pub fn get_children(self: Instance(sub)) -> List(Instance(Unknown))
+@external(javascript, "roblox:method_array", "GetChildren")
+pub fn get_children(self: Instance(sub)) -> Array(Instance(Unknown))
 
 /// Calls `Instance:GetDescendants`.
-@external(javascript, "roblox:method_list", "GetDescendants")
-pub fn get_descendants(self: Instance(sub)) -> List(Instance(Unknown))
+@external(javascript, "roblox:method_array", "GetDescendants")
+pub fn get_descendants(self: Instance(sub)) -> Array(Instance(Unknown))
 
 /// Calls `Instance:GetFullName`.
 @external(javascript, "roblox:method", "GetFullName")
@@ -233,8 +233,8 @@ pub fn get_styled_property_changed_signal(
 ) -> Signal(Variant)
 
 /// Calls `Instance:GetTags`.
-@external(javascript, "roblox:method_list", "GetTags")
-pub fn get_tags(self: Instance(sub)) -> List(Variant)
+@external(javascript, "roblox:method_array", "GetTags")
+pub fn get_tags(self: Instance(sub)) -> Array(Variant)
 
 /// Calls `Instance:HasTag`.
 @external(javascript, "roblox:method", "HasTag")
@@ -262,11 +262,11 @@ pub fn is_property_modified(
 ) -> Bool
 
 /// Calls `Instance:QueryDescendants`.
-@external(javascript, "roblox:method_list", "QueryDescendants")
+@external(javascript, "roblox:method_array", "QueryDescendants")
 pub fn query_descendants(
   self: Instance(sub),
   selector selector: String,
-) -> List(Instance(Unknown))
+) -> Array(Instance(Unknown))
 
 /// Calls `Instance:RemoveTag`.
 @external(javascript, "roblox:method", "RemoveTag")

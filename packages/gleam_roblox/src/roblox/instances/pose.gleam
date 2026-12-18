@@ -1,6 +1,6 @@
 import roblox/types.{
-  type CFrame, type ClassToken, type Instance, type Pose, type PoseBase,
-  type Unknown,
+  type Array, type CFrame, type ClassToken, type Instance, type Pose,
+  type PoseBase, type Unknown,
 }
 
 /// Class token for narrowing values to `Pose`.
@@ -28,8 +28,8 @@ pub fn add_sub_pose(
 ) -> Nil
 
 /// Calls `Pose:GetSubPoses`.
-@external(javascript, "roblox:method_list", "GetSubPoses")
-pub fn get_sub_poses(self: Instance(PoseBase(Pose))) -> List(Instance(Unknown))
+@external(javascript, "roblox:method_array", "GetSubPoses")
+pub fn get_sub_poses(self: Instance(PoseBase(Pose))) -> Array(Instance(Unknown))
 
 /// Calls `Pose:RemoveSubPose`.
 @external(javascript, "roblox:method", "RemoveSubPose")

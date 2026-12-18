@@ -1,5 +1,7 @@
 import roblox/enums/developer_memory_tag
-import roblox/types.{type ClassToken, type Instance, type Stats, type Variant}
+import roblox/types.{
+  type Array, type ClassToken, type Instance, type Stats, type Variant,
+}
 
 /// Class token for narrowing values to `Stats`.
 pub fn class() -> ClassToken(Instance(Stats)) {
@@ -103,22 +105,22 @@ pub fn ui_3d_triangle_count(self: Instance(Stats)) -> Int
 pub fn get_harmony_quality_level(self: Instance(Stats)) -> Int
 
 /// Calls `Stats:GetMemoryCategoryNames`.
-@external(javascript, "roblox:method_list", "GetMemoryCategoryNames")
-pub fn get_memory_category_names(self: Instance(Stats)) -> List(Variant)
+@external(javascript, "roblox:method_array", "GetMemoryCategoryNames")
+pub fn get_memory_category_names(self: Instance(Stats)) -> Array(Variant)
 
 /// Calls `Stats:GetMemoryUsageMbAllCategories`.
-@external(javascript, "roblox:method_list", "GetMemoryUsageMbAllCategories")
+@external(javascript, "roblox:method_array", "GetMemoryUsageMbAllCategories")
 pub fn get_memory_usage_mb_all_categories(
   self: Instance(Stats),
-) -> List(Variant)
+) -> Array(Variant)
 
 /// Calls `Stats:GetMemoryUsageMbAllCategoriesFiltered`.
-@external(javascript, "roblox:method_list", "GetMemoryUsageMbAllCategoriesFiltered")
+@external(javascript, "roblox:method_array", "GetMemoryUsageMbAllCategoriesFiltered")
 pub fn get_memory_usage_mb_all_categories_filtered(
   self: Instance(Stats),
   dm_id dm_id: Int,
   vm_class vm_class: Int,
-) -> List(Variant)
+) -> Array(Variant)
 
 /// Calls `Stats:GetMemoryUsageMbFiltered`.
 @external(javascript, "roblox:method", "GetMemoryUsageMbFiltered")

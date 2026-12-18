@@ -2,9 +2,9 @@ import roblox/enums/capture_gallery_permission
 import roblox/enums/capture_type
 import roblox/enums/video_capture_started_result
 import roblox/types.{
-  type Capture, type CaptureService, type ClassToken, type Connection,
-  type Content, type ContentId, type Instance, type LuauFunction, type Variant,
-  type Yield,
+  type Array, type Capture, type CaptureService, type ClassToken,
+  type Connection, type Content, type ContentId, type Instance,
+  type LuauFunction, type Variant, type Yield,
 }
 
 /// Class token for narrowing values to `CaptureService`.
@@ -31,7 +31,7 @@ pub fn get_device_info(self: Instance(CaptureService)) -> Variant
 @external(javascript, "roblox:method", "PromptSaveCapturesToGallery")
 pub fn prompt_save_captures_to_gallery(
   self: Instance(CaptureService),
-  captures captures: List(Variant),
+  captures captures: Array(Variant),
   result_callback result_callback: LuauFunction,
 ) -> Nil
 
@@ -93,7 +93,7 @@ pub fn prompt_capture_gallery_permission_async(
 @external(javascript, "roblox:yield_method", "ReadCapturesFromGalleryAsync")
 pub fn read_captures_from_gallery_async(
   self: Instance(CaptureService),
-  capture_type_filters capture_type_filters: List(Variant),
+  capture_type_filters capture_type_filters: Array(Variant),
   read_from_all_eligible_experiences read_from_all_eligible_experiences: Bool,
   yield yield: Yield,
 ) -> Variant

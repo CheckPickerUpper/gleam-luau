@@ -6,7 +6,7 @@ import roblox/enums/product_purchase_decision
 import roblox/enums/receipt_type
 import roblox/enums/robux_transfer_eligibility
 import roblox/types.{
-  type ClassToken, type Connection, type Instance, type LuauFunction,
+  type Array, type ClassToken, type Connection, type Instance, type LuauFunction,
   type MarketplaceService, type Player, type Unknown, type User, type Variant,
   type Yield,
 }
@@ -26,7 +26,7 @@ pub fn bind_receipt_handler(
   self: Instance(MarketplaceService),
   transaction_type transaction_type: receipt_type.ReceiptType,
   handler handler: LuauFunction,
-  filter filter: Option(List(Variant)),
+  filter filter: Option(Array(Variant)),
 ) -> Connection
 
 /// Calls `MarketplaceService:OpenShop`.
@@ -41,7 +41,7 @@ pub fn open_shop(
 pub fn prompt_bulk_purchase(
   self: Instance(MarketplaceService),
   player player: Instance(Player),
-  line_items line_items: List(Variant),
+  line_items line_items: Array(Variant),
   options options: Variant,
 ) -> Nil
 
@@ -171,13 +171,13 @@ pub fn get_user_subscription_details_async(
 ) -> Variant
 
 /// Calls `MarketplaceService:GetUserSubscriptionPaymentHistoryAsync`.
-@external(javascript, "roblox:yield_method_list", "GetUserSubscriptionPaymentHistoryAsync")
+@external(javascript, "roblox:yield_method_array", "GetUserSubscriptionPaymentHistoryAsync")
 pub fn get_user_subscription_payment_history_async(
   self: Instance(MarketplaceService),
   user user: Instance(Player),
   subscription_id subscription_id: String,
   yield yield: Yield,
-) -> List(Variant)
+) -> Array(Variant)
 
 /// Calls `MarketplaceService:GetUserSubscriptionStatusAsync`.
 @external(javascript, "roblox:yield_method", "GetUserSubscriptionStatusAsync")
@@ -189,12 +189,12 @@ pub fn get_user_subscription_status_async(
 ) -> Variant
 
 /// Calls `MarketplaceService:GetUsersPriceLevelsAsync`.
-@external(javascript, "roblox:yield_method_list", "GetUsersPriceLevelsAsync")
+@external(javascript, "roblox:yield_method_array", "GetUsersPriceLevelsAsync")
 pub fn get_users_price_levels_async(
   self: Instance(MarketplaceService),
-  user_ids user_ids: List(Variant),
+  user_ids user_ids: Array(Variant),
   yield yield: Yield,
-) -> List(Variant)
+) -> Array(Variant)
 
 /// Calls `MarketplaceService:PlayerOwnsAssetAsync`.
 @external(javascript, "roblox:yield_method", "PlayerOwnsAssetAsync")
@@ -225,20 +225,20 @@ pub fn prompt_robux_transfer_async(
 ) -> String
 
 /// Calls `MarketplaceService:RankProductsAsync`.
-@external(javascript, "roblox:yield_method_list", "RankProductsAsync")
+@external(javascript, "roblox:yield_method_array", "RankProductsAsync")
 pub fn rank_products_async(
   self: Instance(MarketplaceService),
-  product_identifiers product_identifiers: List(Variant),
+  product_identifiers product_identifiers: Array(Variant),
   yield yield: Yield,
-) -> List(Variant)
+) -> Array(Variant)
 
 /// Calls `MarketplaceService:RecommendTopProductsAsync`.
-@external(javascript, "roblox:yield_method_list", "RecommendTopProductsAsync")
+@external(javascript, "roblox:yield_method_array", "RecommendTopProductsAsync")
 pub fn recommend_top_products_async(
   self: Instance(MarketplaceService),
-  info_types info_types: List(Variant),
+  info_types info_types: Array(Variant),
   yield yield: Yield,
-) -> List(Variant)
+) -> Array(Variant)
 
 /// Calls `MarketplaceService:UserOwnsGamePassAsync`.
 @external(javascript, "roblox:yield_method", "UserOwnsGamePassAsync")

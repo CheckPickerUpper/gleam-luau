@@ -1,7 +1,7 @@
 import gleam/option.{type Option}
 import roblox/types.{
-  type AudioDeviceOutput, type ClassToken, type Connection, type Instance,
-  type Player, type Unknown, type Variant, type Wire, type Yield,
+  type Array, type AudioDeviceOutput, type ClassToken, type Connection,
+  type Instance, type Player, type Unknown, type Variant, type Wire, type Yield,
 }
 
 /// Class token for narrowing values to `AudioDeviceOutput`.
@@ -25,19 +25,19 @@ pub fn set_player(
 ) -> Nil
 
 /// Calls `AudioDeviceOutput:GetConnectedWires`.
-@external(javascript, "roblox:method_list", "GetConnectedWires")
+@external(javascript, "roblox:method_array", "GetConnectedWires")
 pub fn get_connected_wires(
   self: Instance(AudioDeviceOutput),
   pin pin: String,
-) -> List(Instance(Unknown))
+) -> Array(Instance(Unknown))
 
 /// Calls `AudioDeviceOutput:GetInputPins`.
-@external(javascript, "roblox:method_list", "GetInputPins")
-pub fn get_input_pins(self: Instance(AudioDeviceOutput)) -> List(Variant)
+@external(javascript, "roblox:method_array", "GetInputPins")
+pub fn get_input_pins(self: Instance(AudioDeviceOutput)) -> Array(Variant)
 
 /// Calls `AudioDeviceOutput:GetOutputPins`.
-@external(javascript, "roblox:method_list", "GetOutputPins")
-pub fn get_output_pins(self: Instance(AudioDeviceOutput)) -> List(Variant)
+@external(javascript, "roblox:method_array", "GetOutputPins")
+pub fn get_output_pins(self: Instance(AudioDeviceOutput)) -> Array(Variant)
 
 /// Connects to the `AudioDeviceOutput.WiringChanged` event.
 @external(javascript, "roblox:event_connect", "WiringChanged")

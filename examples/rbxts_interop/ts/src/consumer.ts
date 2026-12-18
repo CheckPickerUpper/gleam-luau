@@ -1,4 +1,11 @@
 import * as gleam from "./gleam/rbxts_interop";
+import {
+	gleam_empty_list,
+	gleam_error,
+	gleam_none,
+	gleam_ok,
+	gleam_some,
+} from "./gleam/gleam_runtime";
 
 export type InteropProofResult = {
 	readonly banner: string;
@@ -27,12 +34,12 @@ function assertNever(value: never): never {
 }
 
 function readReadyScore(status: gleam.PlayerStatus): number {
-	switch (status.gleam_tag) {
-		case 0:
-			return status[1];
-		case 1:
-			return error(`Expected Ready status, got Cooldown(${status[1]}, ${status[2]})`);
-		case 2:
+	switch (status.Variant) {
+		case "Ready":
+			return status.score;
+		case "Cooldown":
+			return error(`Expected Ready status, got Cooldown(${status.seconds}, ${status.label})`);
+		case "Offline":
 			return error("Expected Ready status, got Offline");
 		default:
 			return assertNever(status);
@@ -40,10 +47,10 @@ function readReadyScore(status: gleam.PlayerStatus): number {
 }
 
 function expectSome<T>(option: gleam.GleamOption<T>, label: string): T {
-	switch (option.gleam_tag) {
-		case 0:
+	switch (option.Variant) {
+		case "Some":
 			return option[1];
-		case 1:
+		case "None":
 			return error(`Expected Some for ${label}, got None`);
 		default:
 			return assertNever(option);
@@ -51,11 +58,11 @@ function expectSome<T>(option: gleam.GleamOption<T>, label: string): T {
 }
 
 function assertNone<T>(option: gleam.GleamOption<T>, label: string): void {
-	switch (option.gleam_tag) {
-		case 0:
+	switch (option.Variant) {
+		case "Some":
 			error(`Expected None for ${label}, got Some`);
 			return;
-		case 1:
+		case "None":
 			return;
 		default:
 			assertNever(option);
@@ -63,10 +70,10 @@ function assertNone<T>(option: gleam.GleamOption<T>, label: string): void {
 }
 
 function expectOk<T, E>(result: gleam.GleamResult<T, E>, label: string): T {
-	switch (result.gleam_tag) {
-		case 0:
+	switch (result.Variant) {
+		case "Ok":
 			return result[1];
-		case 1:
+		case "Error":
 			return error(`Expected Ok for ${label}, got Error(${tostring(result[1])})`);
 		default:
 			return assertNever(result);
@@ -74,10 +81,10 @@ function expectOk<T, E>(result: gleam.GleamResult<T, E>, label: string): T {
 }
 
 function expectError<T, E>(result: gleam.GleamResult<T, E>, label: string): E {
-	switch (result.gleam_tag) {
-		case 0:
+	switch (result.Variant) {
+		case "Ok":
 			return error(`Expected Error for ${label}, got Ok`);
-		case 1:
+		case "Error":
 			return result[1];
 		default:
 			return assertNever(result);
@@ -87,7 +94,7 @@ function expectError<T, E>(result: gleam.GleamResult<T, E>, label: string): E {
 function sumGleamList(scores: gleam.GleamList<number>): number {
 	let total = 0;
 	let node = scores;
-	while (node !== undefined) {
+	while (node.rest !== undefined) {
 		total += node.first;
 		node = node.rest;
 	}
@@ -112,20 +119,146 @@ export function runInteropProof(part: Part): InteropProofResult {
 	const statusSummary = gleam.describe_status(status);
 	assert(statusSummary === "ready:42", `expected statusSummary ready:42, got ${statusSummary}`);
 
-	const bonusValue = expectSome(gleam.maybe_bonus(150), "maybe_bonus(150)");
-	assert(bonusValue === 300, `expected bonusValue 300, got ${bonusValue}`);
-	assertNone(gleam.maybe_bonus(10), "maybe_bonus(10)");
+	const gleamCooldown = gleam.make_status(0);
+	const gleamOffline = gleam.make_status(-1);
+	const constructedReady = gleam.Ready(42);
+	const constructedCooldown = gleam.Cooldown(2.5, "recovering");
+	const constructedOffline = gleam.Offline;
+	assert(
+		gleam.describe_status(constructedReady) === "ready:42",
+		"TS Ready(42) matches Gleam case",
+	);
+	assert(
+		gleam.describe_status(constructedCooldown) === "cooldown:recovering:2.5",
+		"TS Cooldown(2.5, recovering) matches Gleam case",
+	);
+	assert(
+		gleam.describe_status(constructedOffline) === "offline",
+		"TS Offline matches Gleam case",
+	);
+	assert(
+		gleam.status_equals(constructedReady, status),
+		"TS Ready(42) equals Gleam Ready(42)",
+	);
+	assert(
+		gleam.status_equals(constructedCooldown, gleamCooldown),
+		"TS Cooldown equals Gleam Cooldown",
+	);
+	assert(
+		gleam.status_equals(constructedOffline, gleamOffline),
+		"TS Offline equals Gleam Offline",
+	);
+	assert(
+		!gleam.status_equals(constructedReady, gleamOffline),
+		"TS Ready(42) differs from Gleam Offline",
+	);
+	assert(
+		expectOk(gleam.lookup_status_rank(constructedReady), "lookup_status_rank(Ready)") === 1,
+		"TS Ready(42) hits Gleam Dict key",
+	);
+	assert(
+		expectOk(gleam.lookup_status_rank(constructedCooldown), "lookup_status_rank(Cooldown)") ===
+			2,
+		"TS Cooldown hits Gleam Dict key",
+	);
+	assert(
+		expectOk(gleam.lookup_status_rank(constructedOffline), "lookup_status_rank(Offline)") === 3,
+		"TS Offline hits Gleam Dict key",
+	);
 
-	const validatedName = expectOk(gleam.validate_name("Builder"), "validate_name(Builder)");
+	const gleamBonus = gleam.maybe_bonus(150);
+	const gleamNoBonus = gleam.maybe_bonus(10);
+	const bonusValue = expectSome(gleamBonus, "maybe_bonus(150)");
+	assert(bonusValue === 300, `expected bonusValue 300, got ${bonusValue}`);
+	assertNone(gleamNoBonus, "maybe_bonus(10)");
+
+	const constructedSome = gleam_some(300);
+	const constructedNone = gleam_none;
+	assert(
+		gleam.describe_option(constructedSome) === "some:300",
+		"TS gleam_some(300) matches Gleam case",
+	);
+	assert(
+		gleam.describe_option(constructedNone) === "none",
+		"TS gleam_none matches Gleam case",
+	);
+	assert(
+		gleam.option_equals(constructedSome, gleamBonus),
+		"TS gleam_some(300) equals Gleam Some(300)",
+	);
+	assert(
+		gleam.option_equals(constructedNone, gleamNoBonus),
+		"TS gleam_none equals Gleam None",
+	);
+	assert(
+		!gleam.option_equals(constructedSome, gleamNoBonus),
+		"TS gleam_some(300) differs from Gleam None",
+	);
+	assert(
+		expectOk(gleam.lookup_option_label(constructedSome), "lookup_option_label(Some)") ===
+			"bonus",
+		"TS gleam_some(300) hits Gleam Dict key",
+	);
+	assert(
+		expectOk(gleam.lookup_option_label(constructedNone), "lookup_option_label(None)") ===
+			"empty",
+		"TS gleam_none hits Gleam Dict key",
+	);
+
+	const gleamValidName = gleam.validate_name("Builder");
+	const gleamEmptyName = gleam.validate_name("");
+	const validatedName = expectOk(gleamValidName, "validate_name(Builder)");
 	assert(validatedName === "Builder", `expected validatedName Builder, got ${validatedName}`);
-	const emptyError = expectError(gleam.validate_name(""), "validate_name(empty)");
+	const emptyError = expectError(gleamEmptyName, "validate_name(empty)");
 	assert(emptyError === "empty", `expected empty error, got ${emptyError}`);
+
+	const constructedOk = gleam_ok("Builder");
+	const constructedError = gleam_error("empty");
+	assert(
+		gleam.describe_result(constructedOk) === "ok:Builder",
+		"TS gleam_ok(Builder) matches Gleam case",
+	);
+	assert(
+		gleam.describe_result(constructedError) === "error:empty",
+		"TS gleam_error(empty) matches Gleam case",
+	);
+	assert(
+		gleam.result_equals(constructedOk, gleamValidName),
+		"TS gleam_ok(Builder) equals Gleam Ok(Builder)",
+	);
+	assert(
+		gleam.result_equals(constructedError, gleamEmptyName),
+		"TS gleam_error(empty) equals Gleam Error(empty)",
+	);
+	assert(
+		!gleam.result_equals(constructedOk, gleamEmptyName),
+		"TS gleam_ok(Builder) differs from Gleam Error(empty)",
+	);
+	assert(
+		expectOk(gleam.lookup_result_code(constructedOk), "lookup_result_code(Ok)") === 200,
+		"TS gleam_ok(Builder) hits Gleam Dict key",
+	);
+	assert(
+		expectOk(gleam.lookup_result_code(constructedError), "lookup_result_code(Error)") === 400,
+		"TS gleam_error(empty) hits Gleam Dict key",
+	);
 
 	const scores = gleam.make_scores();
 	const walkedSum = sumGleamList(scores);
 	const scoresSum = gleam.sum_scores(scores);
 	assert(walkedSum === scoresSum, `expected walked sum ${walkedSum} to match gleam sum ${scoresSum}`);
 	assert(scoresSum === 60, `expected scoresSum 60, got ${scoresSum}`);
+
+	const emptyScoresSum = gleam.sum_scores(gleam_empty_list);
+	assert(emptyScoresSum === 0, `expected emptyScoresSum 0, got ${emptyScoresSum}`);
+	const constructedScoresSum = gleam.sum_scores({
+		first: 15,
+		rest: { first: 25, rest: gleam_empty_list },
+	});
+	assert(
+		constructedScoresSum === 40,
+		`expected constructedScoresSum 40, got ${constructedScoresSum}`,
+	);
 
 	const [pairName, pairScore] = gleam.stats_pair("Builder", 99);
 	assert(pairName === "Builder", `expected pairName Builder, got ${pairName}`);

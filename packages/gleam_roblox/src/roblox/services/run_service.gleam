@@ -3,7 +3,7 @@ import roblox/enums/prediction_status
 import roblox/enums/run_state
 import roblox/enums/step_frequency
 import roblox/types.{
-  type ClassToken, type Connection, type Instance, type LuauFunction,
+  type Array, type ClassToken, type Connection, type Instance, type LuauFunction,
   type RunService, type Variant, type Yield,
 }
 
@@ -141,14 +141,14 @@ pub fn wait_heartbeat(self: Instance(RunService), yield: Yield) -> Float
 @external(javascript, "roblox:event_connect", "Misprediction")
 pub fn on_misprediction(
   self: Instance(RunService),
-  notify: fn(Float, List(Variant), Variant) -> Nil,
+  notify: fn(Float, Array(Variant), Variant) -> Nil,
 ) -> Connection
 
 /// Connects once to the `RunService.Misprediction` event.
 @external(javascript, "roblox:event_once", "Misprediction")
 pub fn once_misprediction(
   self: Instance(RunService),
-  notify: fn(Float, List(Variant), Variant) -> Nil,
+  notify: fn(Float, Array(Variant), Variant) -> Nil,
 ) -> Connection
 
 /// Yields until `RunService.Misprediction` fires.
@@ -156,7 +156,7 @@ pub fn once_misprediction(
 pub fn wait_misprediction(
   self: Instance(RunService),
   yield: Yield,
-) -> #(Float, List(Variant), Variant)
+) -> #(Float, Array(Variant), Variant)
 
 /// Connects to the `RunService.PostSimulation` event.
 @external(javascript, "roblox:event_connect", "PostSimulation")

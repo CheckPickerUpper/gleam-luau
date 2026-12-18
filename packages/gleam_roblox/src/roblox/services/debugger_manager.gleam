@@ -1,7 +1,7 @@
 import gleam/option.{type Option}
 import roblox/types.{
-  type ClassToken, type Connection, type DebuggerManager, type Instance,
-  type Unknown, type Yield,
+  type Array, type ClassToken, type Connection, type DebuggerManager,
+  type Instance, type Unknown, type Yield,
 }
 
 /// Class token for narrowing values to `DebuggerManager`.
@@ -25,8 +25,10 @@ pub fn add_debugger(
 ) -> Option(Instance(Unknown))
 
 /// Calls `DebuggerManager:GetDebuggers`.
-@external(javascript, "roblox:method_list", "GetDebuggers")
-pub fn get_debuggers(self: Instance(DebuggerManager)) -> List(Instance(Unknown))
+@external(javascript, "roblox:method_array", "GetDebuggers")
+pub fn get_debuggers(
+  self: Instance(DebuggerManager),
+) -> Array(Instance(Unknown))
 
 /// Calls `DebuggerManager:Resume`.
 @external(javascript, "roblox:method", "Resume")

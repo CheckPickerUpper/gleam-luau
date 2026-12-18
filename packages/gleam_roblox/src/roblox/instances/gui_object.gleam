@@ -8,9 +8,9 @@ import roblox/enums/size_constraint
 import roblox/enums/swipe_direction
 import roblox/enums/user_input_state
 import roblox/types.{
-  type ClassToken, type Color3, type Connection, type GuiBase2d, type GuiObject,
-  type InputObject, type Instance, type UDim2, type Unknown, type Variant,
-  type Vector2, type Yield,
+  type Array, type ClassToken, type Color3, type Connection, type GuiBase2d,
+  type GuiObject, type InputObject, type Instance, type UDim2, type Unknown,
+  type Variant, type Vector2, type Yield,
 }
 
 /// Class token for narrowing values to `GuiObject`.
@@ -533,14 +533,14 @@ pub fn wait_selection_lost(
 @external(javascript, "roblox:event_connect", "TouchLongPress")
 pub fn on_touch_long_press(
   self: Instance(GuiBase2d(GuiObject(sub))),
-  notify: fn(List(Variant), user_input_state.UserInputState) -> Nil,
+  notify: fn(Array(Variant), user_input_state.UserInputState) -> Nil,
 ) -> Connection
 
 /// Connects once to the `GuiObject.TouchLongPress` event.
 @external(javascript, "roblox:event_once", "TouchLongPress")
 pub fn once_touch_long_press(
   self: Instance(GuiBase2d(GuiObject(sub))),
-  notify: fn(List(Variant), user_input_state.UserInputState) -> Nil,
+  notify: fn(Array(Variant), user_input_state.UserInputState) -> Nil,
 ) -> Connection
 
 /// Yields until `GuiObject.TouchLongPress` fires.
@@ -548,13 +548,13 @@ pub fn once_touch_long_press(
 pub fn wait_touch_long_press(
   self: Instance(GuiBase2d(GuiObject(sub))),
   yield: Yield,
-) -> #(List(Variant), user_input_state.UserInputState)
+) -> #(Array(Variant), user_input_state.UserInputState)
 
 /// Connects to the `GuiObject.TouchPan` event.
 @external(javascript, "roblox:event_connect", "TouchPan")
 pub fn on_touch_pan(
   self: Instance(GuiBase2d(GuiObject(sub))),
-  notify: fn(List(Variant), Vector2, Vector2, user_input_state.UserInputState) ->
+  notify: fn(Array(Variant), Vector2, Vector2, user_input_state.UserInputState) ->
     Nil,
 ) -> Connection
 
@@ -562,7 +562,7 @@ pub fn on_touch_pan(
 @external(javascript, "roblox:event_once", "TouchPan")
 pub fn once_touch_pan(
   self: Instance(GuiBase2d(GuiObject(sub))),
-  notify: fn(List(Variant), Vector2, Vector2, user_input_state.UserInputState) ->
+  notify: fn(Array(Variant), Vector2, Vector2, user_input_state.UserInputState) ->
     Nil,
 ) -> Connection
 
@@ -571,13 +571,13 @@ pub fn once_touch_pan(
 pub fn wait_touch_pan(
   self: Instance(GuiBase2d(GuiObject(sub))),
   yield: Yield,
-) -> #(List(Variant), Vector2, Vector2, user_input_state.UserInputState)
+) -> #(Array(Variant), Vector2, Vector2, user_input_state.UserInputState)
 
 /// Connects to the `GuiObject.TouchPinch` event.
 @external(javascript, "roblox:event_connect", "TouchPinch")
 pub fn on_touch_pinch(
   self: Instance(GuiBase2d(GuiObject(sub))),
-  notify: fn(List(Variant), Float, Float, user_input_state.UserInputState) ->
+  notify: fn(Array(Variant), Float, Float, user_input_state.UserInputState) ->
     Nil,
 ) -> Connection
 
@@ -585,7 +585,7 @@ pub fn on_touch_pinch(
 @external(javascript, "roblox:event_once", "TouchPinch")
 pub fn once_touch_pinch(
   self: Instance(GuiBase2d(GuiObject(sub))),
-  notify: fn(List(Variant), Float, Float, user_input_state.UserInputState) ->
+  notify: fn(Array(Variant), Float, Float, user_input_state.UserInputState) ->
     Nil,
 ) -> Connection
 
@@ -594,13 +594,13 @@ pub fn once_touch_pinch(
 pub fn wait_touch_pinch(
   self: Instance(GuiBase2d(GuiObject(sub))),
   yield: Yield,
-) -> #(List(Variant), Float, Float, user_input_state.UserInputState)
+) -> #(Array(Variant), Float, Float, user_input_state.UserInputState)
 
 /// Connects to the `GuiObject.TouchRotate` event.
 @external(javascript, "roblox:event_connect", "TouchRotate")
 pub fn on_touch_rotate(
   self: Instance(GuiBase2d(GuiObject(sub))),
-  notify: fn(List(Variant), Float, Float, user_input_state.UserInputState) ->
+  notify: fn(Array(Variant), Float, Float, user_input_state.UserInputState) ->
     Nil,
 ) -> Connection
 
@@ -608,7 +608,7 @@ pub fn on_touch_rotate(
 @external(javascript, "roblox:event_once", "TouchRotate")
 pub fn once_touch_rotate(
   self: Instance(GuiBase2d(GuiObject(sub))),
-  notify: fn(List(Variant), Float, Float, user_input_state.UserInputState) ->
+  notify: fn(Array(Variant), Float, Float, user_input_state.UserInputState) ->
     Nil,
 ) -> Connection
 
@@ -617,7 +617,7 @@ pub fn once_touch_rotate(
 pub fn wait_touch_rotate(
   self: Instance(GuiBase2d(GuiObject(sub))),
   yield: Yield,
-) -> #(List(Variant), Float, Float, user_input_state.UserInputState)
+) -> #(Array(Variant), Float, Float, user_input_state.UserInputState)
 
 /// Connects to the `GuiObject.TouchSwipe` event.
 @external(javascript, "roblox:event_connect", "TouchSwipe")
@@ -644,14 +644,14 @@ pub fn wait_touch_swipe(
 @external(javascript, "roblox:event_connect", "TouchTap")
 pub fn on_touch_tap(
   self: Instance(GuiBase2d(GuiObject(sub))),
-  notify: fn(List(Variant)) -> Nil,
+  notify: fn(Array(Variant)) -> Nil,
 ) -> Connection
 
 /// Connects once to the `GuiObject.TouchTap` event.
 @external(javascript, "roblox:event_once", "TouchTap")
 pub fn once_touch_tap(
   self: Instance(GuiBase2d(GuiObject(sub))),
-  notify: fn(List(Variant)) -> Nil,
+  notify: fn(Array(Variant)) -> Nil,
 ) -> Connection
 
 /// Yields until `GuiObject.TouchTap` fires.
@@ -659,4 +659,4 @@ pub fn once_touch_tap(
 pub fn wait_touch_tap(
   self: Instance(GuiBase2d(GuiObject(sub))),
   yield: Yield,
-) -> List(Variant)
+) -> Array(Variant)

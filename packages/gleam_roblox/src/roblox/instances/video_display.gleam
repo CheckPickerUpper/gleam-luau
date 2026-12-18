@@ -1,9 +1,9 @@
 import roblox/enums/resampler_mode
 import roblox/enums/scale_type
 import roblox/types.{
-  type ClassToken, type Color3, type Connection, type GuiBase2d, type GuiObject,
-  type Instance, type UDim2, type Unknown, type Variant, type Vector2,
-  type VideoDisplay, type Wire, type Yield,
+  type Array, type ClassToken, type Color3, type Connection, type GuiBase2d,
+  type GuiObject, type Instance, type UDim2, type Unknown, type Variant,
+  type Vector2, type VideoDisplay, type Wire, type Yield,
 }
 
 /// Class token for narrowing values to `VideoDisplay`.
@@ -105,23 +105,23 @@ pub fn set_video_transparency(
 ) -> Nil
 
 /// Calls `VideoDisplay:GetConnectedWires`.
-@external(javascript, "roblox:method_list", "GetConnectedWires")
+@external(javascript, "roblox:method_array", "GetConnectedWires")
 pub fn get_connected_wires(
   self: Instance(GuiBase2d(GuiObject(VideoDisplay))),
   pin pin: String,
-) -> List(Instance(Unknown))
+) -> Array(Instance(Unknown))
 
 /// Calls `VideoDisplay:GetInputPins`.
-@external(javascript, "roblox:method_list", "GetInputPins")
+@external(javascript, "roblox:method_array", "GetInputPins")
 pub fn get_input_pins(
   self: Instance(GuiBase2d(GuiObject(VideoDisplay))),
-) -> List(Variant)
+) -> Array(Variant)
 
 /// Calls `VideoDisplay:GetOutputPins`.
-@external(javascript, "roblox:method_list", "GetOutputPins")
+@external(javascript, "roblox:method_array", "GetOutputPins")
 pub fn get_output_pins(
   self: Instance(GuiBase2d(GuiObject(VideoDisplay))),
-) -> List(Variant)
+) -> Array(Variant)
 
 /// Connects to the `VideoDisplay.WiringChanged` event.
 @external(javascript, "roblox:event_connect", "WiringChanged")

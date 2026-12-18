@@ -1,8 +1,8 @@
 import gleam/option.{type Option}
 import roblox/enums/rig_label
 import roblox/types.{
-  type CFrame, type ClassToken, type HumanoidRigDescription, type Instance,
-  type Unknown, type Variant, type Vector3,
+  type Array, type CFrame, type ClassToken, type HumanoidRigDescription,
+  type Instance, type Unknown, type Variant, type Vector3,
 }
 
 /// Class token for narrowing values to `HumanoidRigDescription`.
@@ -1348,26 +1348,26 @@ pub fn get_joint_from_name(
 ) -> Option(Instance(Unknown))
 
 /// Calls `HumanoidRigDescription:GetJointNames`.
-@external(javascript, "roblox:method_list", "GetJointNames")
-pub fn get_joint_names(self: Instance(HumanoidRigDescription)) -> List(Variant)
+@external(javascript, "roblox:method_array", "GetJointNames")
+pub fn get_joint_names(self: Instance(HumanoidRigDescription)) -> Array(Variant)
 
 /// Calls `HumanoidRigDescription:GetR15JointLabels`.
-@external(javascript, "roblox:method_list", "GetR15JointLabels")
+@external(javascript, "roblox:method_array", "GetR15JointLabels")
 pub fn get_r15_joint_labels(
   self: Instance(HumanoidRigDescription),
-) -> List(Variant)
+) -> Array(Variant)
 
 /// Calls `HumanoidRigDescription:GetR15JointNames`.
-@external(javascript, "roblox:method_list", "GetR15JointNames")
+@external(javascript, "roblox:method_array", "GetR15JointNames")
 pub fn get_r15_joint_names(
   self: Instance(HumanoidRigDescription),
-) -> List(Variant)
+) -> Array(Variant)
 
 /// Calls `HumanoidRigDescription:GetR6JointNames`.
-@external(javascript, "roblox:method_list", "GetR6JointNames")
+@external(javascript, "roblox:method_array", "GetR6JointNames")
 pub fn get_r6_joint_names(
   self: Instance(HumanoidRigDescription),
-) -> List(Variant)
+) -> Array(Variant)
 
 /// Calls `HumanoidRigDescription:SetJoint`.
 @external(javascript, "roblox:method", "SetJoint")

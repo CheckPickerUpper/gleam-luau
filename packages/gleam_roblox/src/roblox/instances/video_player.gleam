@@ -1,7 +1,8 @@
 import roblox/enums/asset_fetch_status
 import roblox/types.{
-  type ClassToken, type Connection, type Content, type Instance, type Unknown,
-  type Variant, type Vector2, type VideoPlayer, type Wire, type Yield,
+  type Array, type ClassToken, type Connection, type Content, type Instance,
+  type Unknown, type Variant, type Vector2, type VideoPlayer, type Wire,
+  type Yield,
 }
 
 /// Class token for narrowing values to `VideoPlayer`.
@@ -76,19 +77,19 @@ pub fn volume(self: Instance(VideoPlayer)) -> Float
 pub fn set_volume(self: Instance(VideoPlayer), value value: Float) -> Nil
 
 /// Calls `VideoPlayer:GetConnectedWires`.
-@external(javascript, "roblox:method_list", "GetConnectedWires")
+@external(javascript, "roblox:method_array", "GetConnectedWires")
 pub fn get_connected_wires(
   self: Instance(VideoPlayer),
   pin pin: String,
-) -> List(Instance(Unknown))
+) -> Array(Instance(Unknown))
 
 /// Calls `VideoPlayer:GetInputPins`.
-@external(javascript, "roblox:method_list", "GetInputPins")
-pub fn get_input_pins(self: Instance(VideoPlayer)) -> List(Variant)
+@external(javascript, "roblox:method_array", "GetInputPins")
+pub fn get_input_pins(self: Instance(VideoPlayer)) -> Array(Variant)
 
 /// Calls `VideoPlayer:GetOutputPins`.
-@external(javascript, "roblox:method_list", "GetOutputPins")
-pub fn get_output_pins(self: Instance(VideoPlayer)) -> List(Variant)
+@external(javascript, "roblox:method_array", "GetOutputPins")
+pub fn get_output_pins(self: Instance(VideoPlayer)) -> Array(Variant)
 
 /// Calls `VideoPlayer:Pause`.
 @external(javascript, "roblox:method", "Pause")

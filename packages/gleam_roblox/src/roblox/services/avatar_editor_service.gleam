@@ -7,9 +7,10 @@ import roblox/enums/humanoid_rig_type
 import roblox/enums/outfit_source
 import roblox/enums/outfit_type
 import roblox/types.{
-  type AvatarEditorService, type CatalogPages, type CatalogSearchParams,
-  type ClassToken, type Connection, type HumanoidDescription, type Instance,
-  type InventoryPages, type OutfitPages, type Pages, type Variant, type Yield,
+  type Array, type AvatarEditorService, type CatalogPages,
+  type CatalogSearchParams, type ClassToken, type Connection,
+  type HumanoidDescription, type Instance, type InventoryPages, type OutfitPages,
+  type Pages, type Variant, type Yield,
 }
 
 /// Class token for narrowing values to `AvatarEditorService`.
@@ -108,13 +109,13 @@ pub fn get_avatar_rules_async(
 ) -> Variant
 
 /// Calls `AvatarEditorService:GetBatchItemDetailsAsync`.
-@external(javascript, "roblox:yield_method_list", "GetBatchItemDetailsAsync")
+@external(javascript, "roblox:yield_method_array", "GetBatchItemDetailsAsync")
 pub fn get_batch_item_details_async(
   self: Instance(AvatarEditorService),
-  item_ids item_ids: List(Variant),
+  item_ids item_ids: Array(Variant),
   item_type item_type: avatar_item_type.AvatarItemType,
   yield yield: Yield,
-) -> List(Variant)
+) -> Array(Variant)
 
 /// Calls `AvatarEditorService:GetBundlesByAssetIdAsync`.
 @external(javascript, "roblox:yield_method_option", "GetBundlesByAssetIdAsync")
@@ -135,17 +136,17 @@ pub fn get_favorite_async(
 ) -> Bool
 
 /// Calls `AvatarEditorService:GetHeadShapesAsync`.
-@external(javascript, "roblox:yield_method_list", "GetHeadShapesAsync")
+@external(javascript, "roblox:yield_method_array", "GetHeadShapesAsync")
 pub fn get_head_shapes_async(
   self: Instance(AvatarEditorService),
   yield yield: Yield,
-) -> List(Variant)
+) -> Array(Variant)
 
 /// Calls `AvatarEditorService:GetInventoryAsync`.
 @external(javascript, "roblox:yield_method_option", "GetInventoryAsync")
 pub fn get_inventory_async(
   self: Instance(AvatarEditorService),
-  asset_types asset_types: List(Variant),
+  asset_types asset_types: Array(Variant),
   yield yield: Yield,
 ) -> Option(Instance(Pages(InventoryPages)))
 
@@ -176,21 +177,21 @@ pub fn get_outfits_async(
 ) -> Option(Instance(Pages(OutfitPages)))
 
 /// Calls `AvatarEditorService:GetRecommendedAssetsAsync`.
-@external(javascript, "roblox:yield_method_list", "GetRecommendedAssetsAsync")
+@external(javascript, "roblox:yield_method_array", "GetRecommendedAssetsAsync")
 pub fn get_recommended_assets_async(
   self: Instance(AvatarEditorService),
   asset_type asset_type: avatar_asset_type.AvatarAssetType,
   context_asset_id context_asset_id: Int,
   yield yield: Yield,
-) -> List(Variant)
+) -> Array(Variant)
 
 /// Calls `AvatarEditorService:GetRecommendedBundlesAsync`.
-@external(javascript, "roblox:yield_method_list", "GetRecommendedBundlesAsync")
+@external(javascript, "roblox:yield_method_array", "GetRecommendedBundlesAsync")
 pub fn get_recommended_bundles_async(
   self: Instance(AvatarEditorService),
   bundle_id bundle_id: Int,
   yield yield: Yield,
-) -> List(Variant)
+) -> Array(Variant)
 
 /// Calls `AvatarEditorService:SearchCatalogAsync`.
 @external(javascript, "roblox:yield_method_option", "SearchCatalogAsync")

@@ -285,12 +285,7 @@ fn stage_sources(
     {
         let entry = match entry {
             Ok(entry) => entry,
-            Err(cause)
-                if cause.depth() == 0
-                    && cause
-                        .io_error()
-                        .is_some_and(|error| error.kind() == io::ErrorKind::NotFound) =>
-            {
+            Err(cause) if is_missing_walk_root(&cause) => {
                 return Ok(());
             }
             Err(cause) => {
@@ -300,8 +295,7 @@ fn stage_sources(
                 });
             }
         };
-        if entry.file_type().is_file() && entry.path().extension().is_some_and(|ext| ext == "gleam")
-        {
+        if entry.file_type().is_file() && has_gleam_extension(entry.path()) {
             let path = Utf8Path::from_path(entry.path()).ok_or_else(|| {
                 CompileProjectError::NonUtf8Path {
                     path: entry.path().to_path_buf(),
@@ -311,7 +305,7 @@ fn stage_sources(
             match preflight {
                 SourcePreflight::SkipDependencies => {}
                 SourcePreflight::RefuseTargetedDefinitions(warnings) => {
-                    let module_name = module_name_for_source(directory, path);
+                    let module_name = module_name_for_source(SourceModulePath { directory, path });
                     refuse_targeted_definitions(
                         GleamModule {
                             module_name: &module_name,
@@ -328,9 +322,29 @@ fn stage_sources(
     Ok(())
 }
 
-fn module_name_for_source(directory: &Utf8Path, path: &Utf8Path) -> String {
-    let mut relative = path.as_str();
-    if let Ok(stripped) = path.strip_prefix(directory) {
+fn is_missing_walk_root(cause: &walkdir::Error) -> bool {
+    match cause.io_error() {
+        Some(error) => cause.depth() == 0 && error.kind() == io::ErrorKind::NotFound,
+        None => false,
+    }
+}
+
+fn has_gleam_extension(path: &Path) -> bool {
+    match path.extension() {
+        Some(extension) => extension == "gleam",
+        None => false,
+    }
+}
+
+#[derive(Clone, Copy)]
+struct SourceModulePath<'path> {
+    directory: &'path Utf8Path,
+    path: &'path Utf8Path,
+}
+
+fn module_name_for_source(source: SourceModulePath<'_>) -> String {
+    let mut relative = source.path.as_str();
+    if let Ok(stripped) = source.path.strip_prefix(source.directory) {
         relative = stripped.as_str();
     }
     if let Some(stripped) = relative.strip_suffix(".gleam") {

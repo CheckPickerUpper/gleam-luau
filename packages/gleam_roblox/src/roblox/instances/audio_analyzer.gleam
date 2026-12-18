@@ -1,7 +1,7 @@
 import roblox/enums/audio_window_size
 import roblox/types.{
-  type AudioAnalyzer, type ClassToken, type Connection, type Instance,
-  type Unknown, type Variant, type Wire, type Yield,
+  type Array, type AudioAnalyzer, type ClassToken, type Connection,
+  type Instance, type Unknown, type Variant, type Wire, type Yield,
 }
 
 /// Class token for narrowing values to `AudioAnalyzer`.
@@ -46,23 +46,23 @@ pub fn set_window_size(
 ) -> Nil
 
 /// Calls `AudioAnalyzer:GetConnectedWires`.
-@external(javascript, "roblox:method_list", "GetConnectedWires")
+@external(javascript, "roblox:method_array", "GetConnectedWires")
 pub fn get_connected_wires(
   self: Instance(AudioAnalyzer),
   pin pin: String,
-) -> List(Instance(Unknown))
+) -> Array(Instance(Unknown))
 
 /// Calls `AudioAnalyzer:GetInputPins`.
-@external(javascript, "roblox:method_list", "GetInputPins")
-pub fn get_input_pins(self: Instance(AudioAnalyzer)) -> List(Variant)
+@external(javascript, "roblox:method_array", "GetInputPins")
+pub fn get_input_pins(self: Instance(AudioAnalyzer)) -> Array(Variant)
 
 /// Calls `AudioAnalyzer:GetOutputPins`.
-@external(javascript, "roblox:method_list", "GetOutputPins")
-pub fn get_output_pins(self: Instance(AudioAnalyzer)) -> List(Variant)
+@external(javascript, "roblox:method_array", "GetOutputPins")
+pub fn get_output_pins(self: Instance(AudioAnalyzer)) -> Array(Variant)
 
 /// Calls `AudioAnalyzer:GetSpectrum`.
-@external(javascript, "roblox:method_list", "GetSpectrum")
-pub fn get_spectrum(self: Instance(AudioAnalyzer)) -> List(Variant)
+@external(javascript, "roblox:method_array", "GetSpectrum")
+pub fn get_spectrum(self: Instance(AudioAnalyzer)) -> Array(Variant)
 
 /// Connects to the `AudioAnalyzer.WiringChanged` event.
 @external(javascript, "roblox:event_connect", "WiringChanged")

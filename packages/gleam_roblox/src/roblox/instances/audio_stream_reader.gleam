@@ -2,8 +2,8 @@ import roblox/enums/audio_channel_layout
 import roblox/enums/audio_sample_format
 import roblox/enums/audio_window_size
 import roblox/types.{
-  type AudioStreamReader, type ClassToken, type Connection, type Instance,
-  type Unknown, type Variant, type Wire, type Yield,
+  type Array, type AudioStreamReader, type ClassToken, type Connection,
+  type Instance, type Unknown, type Variant, type Wire, type Yield,
 }
 
 /// Class token for narrowing values to `AudioStreamReader`.
@@ -52,27 +52,27 @@ pub fn set_window_size(
 ) -> Nil
 
 /// Calls `AudioStreamReader:GetConnectedWires`.
-@external(javascript, "roblox:method_list", "GetConnectedWires")
+@external(javascript, "roblox:method_array", "GetConnectedWires")
 pub fn get_connected_wires(
   self: Instance(AudioStreamReader),
   pin pin: String,
-) -> List(Instance(Unknown))
+) -> Array(Instance(Unknown))
 
 /// Calls `AudioStreamReader:GetInputPins`.
-@external(javascript, "roblox:method_list", "GetInputPins")
-pub fn get_input_pins(self: Instance(AudioStreamReader)) -> List(Variant)
+@external(javascript, "roblox:method_array", "GetInputPins")
+pub fn get_input_pins(self: Instance(AudioStreamReader)) -> Array(Variant)
 
 /// Calls `AudioStreamReader:GetOutputPins`.
-@external(javascript, "roblox:method_list", "GetOutputPins")
-pub fn get_output_pins(self: Instance(AudioStreamReader)) -> List(Variant)
+@external(javascript, "roblox:method_array", "GetOutputPins")
+pub fn get_output_pins(self: Instance(AudioStreamReader)) -> Array(Variant)
 
 /// Calls `AudioStreamReader:Peek`.
 @external(javascript, "roblox:method", "Peek")
-pub fn peek(self: Instance(AudioStreamReader), into into: List(Variant)) -> Int
+pub fn peek(self: Instance(AudioStreamReader), into into: Array(Variant)) -> Int
 
 /// Calls `AudioStreamReader:Read`.
 @external(javascript, "roblox:method", "Read")
-pub fn read(self: Instance(AudioStreamReader), into into: List(Variant)) -> Int
+pub fn read(self: Instance(AudioStreamReader), into into: Array(Variant)) -> Int
 
 /// Connects to the `AudioStreamReader.WiringChanged` event.
 @external(javascript, "roblox:event_connect", "WiringChanged")

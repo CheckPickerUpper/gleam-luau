@@ -1,8 +1,8 @@
 import roblox/enums/roll_off_mode
 import roblox/types.{
-  type ClassToken, type Connection, type Content, type ContentId, type GuiBase2d,
-  type GuiObject, type Instance, type Variant, type Vector2, type VideoFrame,
-  type Yield,
+  type Array, type ClassToken, type Connection, type Content, type ContentId,
+  type GuiBase2d, type GuiObject, type Instance, type Variant, type Vector2,
+  type VideoFrame, type Yield,
 }
 
 /// Class token for narrowing values to `VideoFrame`.
@@ -250,14 +250,14 @@ pub fn wait_played(
 @external(javascript, "roblox:event_connect", "SubtitlesChanged")
 pub fn on_subtitles_changed(
   self: Instance(GuiBase2d(GuiObject(VideoFrame))),
-  notify: fn(List(Variant)) -> Nil,
+  notify: fn(Array(Variant)) -> Nil,
 ) -> Connection
 
 /// Connects once to the `VideoFrame.SubtitlesChanged` event.
 @external(javascript, "roblox:event_once", "SubtitlesChanged")
 pub fn once_subtitles_changed(
   self: Instance(GuiBase2d(GuiObject(VideoFrame))),
-  notify: fn(List(Variant)) -> Nil,
+  notify: fn(Array(Variant)) -> Nil,
 ) -> Connection
 
 /// Yields until `VideoFrame.SubtitlesChanged` fires.
@@ -265,4 +265,4 @@ pub fn once_subtitles_changed(
 pub fn wait_subtitles_changed(
   self: Instance(GuiBase2d(GuiObject(VideoFrame))),
   yield: Yield,
-) -> List(Variant)
+) -> Array(Variant)

@@ -1,5 +1,5 @@
 import roblox/types.{
-  type AudioTremolo, type ClassToken, type Connection, type Instance,
+  type Array, type AudioTremolo, type ClassToken, type Connection, type Instance,
   type Unknown, type Variant, type Wire, type Yield,
 }
 
@@ -69,19 +69,19 @@ pub fn square(self: Instance(AudioTremolo)) -> Float
 pub fn set_square(self: Instance(AudioTremolo), value value: Float) -> Nil
 
 /// Calls `AudioTremolo:GetConnectedWires`.
-@external(javascript, "roblox:method_list", "GetConnectedWires")
+@external(javascript, "roblox:method_array", "GetConnectedWires")
 pub fn get_connected_wires(
   self: Instance(AudioTremolo),
   pin pin: String,
-) -> List(Instance(Unknown))
+) -> Array(Instance(Unknown))
 
 /// Calls `AudioTremolo:GetInputPins`.
-@external(javascript, "roblox:method_list", "GetInputPins")
-pub fn get_input_pins(self: Instance(AudioTremolo)) -> List(Variant)
+@external(javascript, "roblox:method_array", "GetInputPins")
+pub fn get_input_pins(self: Instance(AudioTremolo)) -> Array(Variant)
 
 /// Calls `AudioTremolo:GetOutputPins`.
-@external(javascript, "roblox:method_list", "GetOutputPins")
-pub fn get_output_pins(self: Instance(AudioTremolo)) -> List(Variant)
+@external(javascript, "roblox:method_array", "GetOutputPins")
+pub fn get_output_pins(self: Instance(AudioTremolo)) -> Array(Variant)
 
 /// Connects to the `AudioTremolo.WiringChanged` event.
 @external(javascript, "roblox:event_connect", "WiringChanged")

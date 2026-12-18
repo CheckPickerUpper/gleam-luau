@@ -1,5 +1,5 @@
 import roblox/types.{
-  type AudioGate, type ClassToken, type Connection, type Instance,
+  type Array, type AudioGate, type ClassToken, type Connection, type Instance,
   type NumberRange, type Unknown, type Variant, type Wire, type Yield,
 }
 
@@ -45,19 +45,19 @@ pub fn threshold(self: Instance(AudioGate)) -> NumberRange
 pub fn set_threshold(self: Instance(AudioGate), value value: NumberRange) -> Nil
 
 /// Calls `AudioGate:GetConnectedWires`.
-@external(javascript, "roblox:method_list", "GetConnectedWires")
+@external(javascript, "roblox:method_array", "GetConnectedWires")
 pub fn get_connected_wires(
   self: Instance(AudioGate),
   pin pin: String,
-) -> List(Instance(Unknown))
+) -> Array(Instance(Unknown))
 
 /// Calls `AudioGate:GetInputPins`.
-@external(javascript, "roblox:method_list", "GetInputPins")
-pub fn get_input_pins(self: Instance(AudioGate)) -> List(Variant)
+@external(javascript, "roblox:method_array", "GetInputPins")
+pub fn get_input_pins(self: Instance(AudioGate)) -> Array(Variant)
 
 /// Calls `AudioGate:GetOutputPins`.
-@external(javascript, "roblox:method_list", "GetOutputPins")
-pub fn get_output_pins(self: Instance(AudioGate)) -> List(Variant)
+@external(javascript, "roblox:method_array", "GetOutputPins")
+pub fn get_output_pins(self: Instance(AudioGate)) -> Array(Variant)
 
 /// Connects to the `AudioGate.WiringChanged` event.
 @external(javascript, "roblox:event_connect", "WiringChanged")

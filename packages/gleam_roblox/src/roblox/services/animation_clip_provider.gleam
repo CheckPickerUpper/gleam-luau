@@ -1,6 +1,6 @@
 import gleam/option.{type Option}
 import roblox/types.{
-  type AnimationClip, type AnimationClipProvider, type ClassToken,
+  type AnimationClip, type AnimationClipProvider, type Array, type ClassToken,
   type ClipEvaluator, type Content, type ContentId, type Instance, type Signal,
   type Unknown, type User, type Variant, type Yield,
 }
@@ -41,26 +41,26 @@ pub fn add_animated_image_clip_async(
   self: Instance(AnimationClipProvider),
   content content: Content,
   clip_name clip_name: String,
-  frames frames: List(Variant),
+  frames frames: Array(Variant),
   yield yield: Yield,
 ) -> Nil
 
 /// Calls `AnimationClipProvider:GetAnimatedImageClipFramesAsync`.
-@external(javascript, "roblox:yield_method_list", "GetAnimatedImageClipFramesAsync")
+@external(javascript, "roblox:yield_method_array", "GetAnimatedImageClipFramesAsync")
 pub fn get_animated_image_clip_frames_async(
   self: Instance(AnimationClipProvider),
   content content: Content,
   clip_name clip_name: String,
   yield yield: Yield,
-) -> List(Variant)
+) -> Array(Variant)
 
 /// Calls `AnimationClipProvider:GetAnimatedImageClipsAsync`.
-@external(javascript, "roblox:yield_method_list", "GetAnimatedImageClipsAsync")
+@external(javascript, "roblox:yield_method_array", "GetAnimatedImageClipsAsync")
 pub fn get_animated_image_clips_async(
   self: Instance(AnimationClipProvider),
   content content: Content,
   yield yield: Yield,
-) -> List(Variant)
+) -> Array(Variant)
 
 /// Calls `AnimationClipProvider:GetAnimatedImageFrameIndexAtTimeAsync`.
 @external(javascript, "roblox:yield_method", "GetAnimatedImageFrameIndexAtTimeAsync")

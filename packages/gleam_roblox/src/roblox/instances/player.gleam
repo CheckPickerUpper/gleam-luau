@@ -14,7 +14,7 @@ import roblox/enums/player_presence
 import roblox/enums/teleport_state
 import roblox/enums/verified_level
 import roblox/types.{
-  type BasePart, type BrickColor, type ClassToken, type Connection,
+  type Array, type BasePart, type BrickColor, type ClassToken, type Connection,
   type HumanoidDescription, type Instance, type Model, type Mouse,
   type PVInstance, type Part, type Player, type SpawnLocation, type Team,
   type Unknown, type User, type Variant, type Vector3, type Yield,
@@ -394,33 +394,33 @@ pub fn remove_replication_focus(
 ) -> Nil
 
 /// Calls `Player:GetFriendsInServerAsync`.
-@external(javascript, "roblox:yield_method_list", "GetFriendsInServerAsync")
+@external(javascript, "roblox:yield_method_array", "GetFriendsInServerAsync")
 pub fn get_friends_in_server_async(
   self: Instance(Player),
   yield yield: Yield,
-) -> List(Variant)
+) -> Array(Variant)
 
 /// Calls `Player:GetFriendsInUniverseAsync`.
-@external(javascript, "roblox:yield_method_list", "GetFriendsInUniverseAsync")
+@external(javascript, "roblox:yield_method_array", "GetFriendsInUniverseAsync")
 pub fn get_friends_in_universe_async(
   self: Instance(Player),
   yield yield: Yield,
-) -> List(Variant)
+) -> Array(Variant)
 
 /// Calls `Player:GetFriendsOnlineAsync`.
-@external(javascript, "roblox:yield_method_list", "GetFriendsOnlineAsync")
+@external(javascript, "roblox:yield_method_array", "GetFriendsOnlineAsync")
 pub fn get_friends_online_async(
   self: Instance(Player),
   max_friends max_friends: Int,
   yield yield: Yield,
-) -> List(Variant)
+) -> Array(Variant)
 
 /// Calls `Player:GetFriendsWhoPlayedAsync`.
-@external(javascript, "roblox:yield_method_list", "GetFriendsWhoPlayedAsync")
+@external(javascript, "roblox:yield_method_array", "GetFriendsWhoPlayedAsync")
 pub fn get_friends_who_played_async(
   self: Instance(Player),
   yield yield: Yield,
-) -> List(Variant)
+) -> Array(Variant)
 
 /// Calls `Player:IsFriendsWithAsync`.
 @external(javascript, "roblox:yield_method", "IsFriendsWithAsync")

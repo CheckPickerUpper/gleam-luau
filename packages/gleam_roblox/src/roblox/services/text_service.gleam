@@ -2,9 +2,10 @@ import gleam/option.{type Option}
 import roblox/enums/font
 import roblox/enums/text_filter_context
 import roblox/types.{
-  type ClassToken, type ContentId, type Font, type GetTextBoundsParams,
-  type Instance, type TextFilterResult, type TextFilterTranslatedResult,
-  type TextService, type Variant, type Vector2, type Yield,
+  type Array, type ClassToken, type ContentId, type Font,
+  type GetTextBoundsParams, type Instance, type TextFilterResult,
+  type TextFilterTranslatedResult, type TextService, type Variant, type Vector2,
+  type Yield,
 }
 
 /// Class token for narrowing values to `TextService`.
@@ -32,7 +33,7 @@ pub fn filter_and_translate_string_async(
   self: Instance(TextService),
   string_to_filter string_to_filter: String,
   from_user_id from_user_id: Int,
-  target_locales target_locales: List(Variant),
+  target_locales target_locales: Array(Variant),
   text_context text_context: text_filter_context.TextFilterContext,
   yield yield: Yield,
 ) -> Option(Instance(TextFilterTranslatedResult))

@@ -15,7 +15,7 @@ use gleam_core::uid::UniqueIdGenerator;
 use gleam_core::warning::WarningEmitter;
 use imbl::HashMap;
 
-use crate::{CompileModuleError, GleamModule, LuauRefusal};
+use crate::{CompileModuleError, GleamModule, LuauRefusal, module_source_path};
 
 pub(crate) use check_project::{CheckedProject, ProjectMode, check_project};
 
@@ -25,7 +25,7 @@ pub(crate) fn check_modules(
 ) -> Result<Built, CompileModuleError> {
     let sources = InMemoryFileSystem::new();
     for input in inputs {
-        let source_path = input.source_path();
+        let source_path = module_source_path(*input);
         let path = source_path.as_str().into();
         if sources.is_file(path) {
             return Err(GleamError::DuplicateSourceFile { file: source_path }.into());

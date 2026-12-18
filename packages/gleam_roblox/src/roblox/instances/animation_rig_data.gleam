@@ -1,5 +1,6 @@
 import roblox/types.{
-  type AnimationRigData, type ClassToken, type Instance, type Variant,
+  type AnimationRigData, type Array, type ClassToken, type Instance,
+  type Variant,
 }
 
 /// Class token for narrowing values to `AnimationRigData`.
@@ -12,8 +13,8 @@ pub fn class() -> ClassToken(Instance(AnimationRigData)) {
 pub fn new() -> Instance(AnimationRigData)
 
 /// Calls `AnimationRigData:Inspect`.
-@external(javascript, "roblox:method_list", "Inspect")
-pub fn inspect(self: Instance(AnimationRigData)) -> List(Variant)
+@external(javascript, "roblox:method_array", "Inspect")
+pub fn inspect(self: Instance(AnimationRigData)) -> Array(Variant)
 
 /// Calls `AnimationRigData:LoadFromModel`.
 @external(javascript, "roblox:method", "LoadFromModel")

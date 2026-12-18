@@ -1,9 +1,9 @@
 import gleam/option.{type Option}
 import roblox/enums/bulk_move_mode
 import roblox/types.{
-  type BasePart, type CFrame, type ClassToken, type Instance, type Model,
-  type OverlapParams, type PVInstance, type RaycastParams, type RaycastResult,
-  type Unknown, type Variant, type Vector3, type WorldRoot,
+  type Array, type BasePart, type CFrame, type ClassToken, type Instance,
+  type Model, type OverlapParams, type PVInstance, type RaycastParams,
+  type RaycastResult, type Unknown, type Variant, type Vector3, type WorldRoot,
 }
 
 /// Class token for narrowing values to `WorldRoot`.
@@ -15,7 +15,7 @@ pub fn class() -> ClassToken(Instance(PVInstance(Model(WorldRoot(Unknown))))) {
 @external(javascript, "roblox:method", "ArePartsTouchingOthers")
 pub fn are_parts_touching_others(
   self: Instance(PVInstance(Model(WorldRoot(sub)))),
-  part_list part_list: List(Instance(sub_1)),
+  part_list part_list: Array(Instance(sub_1)),
   overlap_ignored overlap_ignored: Float,
 ) -> Bool
 
@@ -33,8 +33,8 @@ pub fn blockcast(
 @external(javascript, "roblox:method", "BulkMoveTo")
 pub fn bulk_move_to(
   self: Instance(PVInstance(Model(WorldRoot(sub)))),
-  part_list part_list: List(Instance(sub_1)),
-  cframe_list cframe_list: List(Variant),
+  part_list part_list: Array(Instance(sub_1)),
+  cframe_list cframe_list: Array(Variant),
   event_mode event_mode: bulk_move_mode.BulkMoveMode,
 ) -> Nil
 
@@ -62,36 +62,36 @@ pub fn get_max_collision_groups(
 ) -> Int
 
 /// Calls `WorldRoot:GetPartBoundsInBox`.
-@external(javascript, "roblox:method_list", "GetPartBoundsInBox")
+@external(javascript, "roblox:method_array", "GetPartBoundsInBox")
 pub fn get_part_bounds_in_box(
   self: Instance(PVInstance(Model(WorldRoot(sub)))),
   cframe cframe: CFrame,
   size size: Vector3,
   overlap_params overlap_params: OverlapParams,
-) -> List(Instance(Unknown))
+) -> Array(Instance(Unknown))
 
 /// Calls `WorldRoot:GetPartBoundsInRadius`.
-@external(javascript, "roblox:method_list", "GetPartBoundsInRadius")
+@external(javascript, "roblox:method_array", "GetPartBoundsInRadius")
 pub fn get_part_bounds_in_radius(
   self: Instance(PVInstance(Model(WorldRoot(sub)))),
   position position: Vector3,
   radius radius: Float,
   overlap_params overlap_params: OverlapParams,
-) -> List(Instance(Unknown))
+) -> Array(Instance(Unknown))
 
 /// Calls `WorldRoot:GetPartsInPart`.
-@external(javascript, "roblox:method_list", "GetPartsInPart")
+@external(javascript, "roblox:method_array", "GetPartsInPart")
 pub fn get_parts_in_part(
   self: Instance(PVInstance(Model(WorldRoot(sub)))),
   part part: Instance(PVInstance(BasePart(sub_1))),
   overlap_params overlap_params: OverlapParams,
-) -> List(Instance(Unknown))
+) -> Array(Instance(Unknown))
 
 /// Calls `WorldRoot:GetRegisteredCollisionGroups`.
-@external(javascript, "roblox:method_list", "GetRegisteredCollisionGroups")
+@external(javascript, "roblox:method_array", "GetRegisteredCollisionGroups")
 pub fn get_registered_collision_groups(
   self: Instance(PVInstance(Model(WorldRoot(sub)))),
-) -> List(Variant)
+) -> Array(Variant)
 
 /// Calls `WorldRoot:IsCollisionGroupRegistered`.
 @external(javascript, "roblox:method", "IsCollisionGroupRegistered")

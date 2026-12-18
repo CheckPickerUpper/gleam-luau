@@ -1,6 +1,6 @@
 import roblox/types.{
-  type ClassToken, type Instance, type Pages, type Unknown, type Variant,
-  type Yield,
+  type Array, type ClassToken, type Instance, type Pages, type Unknown,
+  type Variant, type Yield,
 }
 
 /// Class token for narrowing values to `Pages`.
@@ -13,8 +13,8 @@ pub fn class() -> ClassToken(Instance(Pages(Unknown))) {
 pub fn is_finished(self: Instance(Pages(sub))) -> Bool
 
 /// Calls `Pages:GetCurrentPage`.
-@external(javascript, "roblox:method_list", "GetCurrentPage")
-pub fn get_current_page(self: Instance(Pages(sub))) -> List(Variant)
+@external(javascript, "roblox:method_array", "GetCurrentPage")
+pub fn get_current_page(self: Instance(Pages(sub))) -> Array(Variant)
 
 /// Calls `Pages:AdvanceToNextPageAsync`.
 @external(javascript, "roblox:yield_method", "AdvanceToNextPageAsync")

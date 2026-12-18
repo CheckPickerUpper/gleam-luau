@@ -1,6 +1,6 @@
 import roblox/types.{
-  type ClassToken, type Connection, type Instance, type ScriptContext,
-  type Unknown, type Variant, type Yield,
+  type Array, type ClassToken, type Connection, type Instance,
+  type ScriptContext, type Unknown, type Variant, type Yield,
 }
 
 /// Class token for narrowing values to `ScriptContext`.
@@ -20,8 +20,8 @@ pub fn enable_coverage(
 ) -> Nil
 
 /// Calls `ScriptContext:GetCoverageStats`.
-@external(javascript, "roblox:method_list", "GetCoverageStats")
-pub fn get_coverage_stats(self: Instance(ScriptContext)) -> List(Variant)
+@external(javascript, "roblox:method_array", "GetCoverageStats")
+pub fn get_coverage_stats(self: Instance(ScriptContext)) -> Array(Variant)
 
 /// Connects to the `ScriptContext.Error` event.
 @external(javascript, "roblox:event_connect", "Error")

@@ -1,7 +1,7 @@
 import roblox/enums/sort_direction
 import roblox/types.{
-  type ClassToken, type Instance, type LuauFunction, type MemoryStoreSortedMap,
-  type Variant, type Yield,
+  type Array, type ClassToken, type Instance, type LuauFunction,
+  type MemoryStoreSortedMap, type Variant, type Yield,
 }
 
 /// Class token for narrowing values to `MemoryStoreSortedMap`.
@@ -18,7 +18,7 @@ pub fn get_async(
 ) -> Variant
 
 /// Calls `MemoryStoreSortedMap:GetRangeAsync`.
-@external(javascript, "roblox:yield_method_list", "GetRangeAsync")
+@external(javascript, "roblox:yield_method_array", "GetRangeAsync")
 pub fn get_range_async(
   self: Instance(MemoryStoreSortedMap),
   direction direction: sort_direction.SortDirection,
@@ -26,7 +26,7 @@ pub fn get_range_async(
   exclusive_lower_bound exclusive_lower_bound: Variant,
   exclusive_upper_bound exclusive_upper_bound: Variant,
   yield yield: Yield,
-) -> List(Variant)
+) -> Array(Variant)
 
 /// Calls `MemoryStoreSortedMap:GetSizeAsync`.
 @external(javascript, "roblox:yield_method", "GetSizeAsync")

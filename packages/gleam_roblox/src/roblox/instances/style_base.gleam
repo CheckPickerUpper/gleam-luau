@@ -1,6 +1,6 @@
 import gleam/option.{type Option}
 import roblox/types.{
-  type ClassToken, type Connection, type Instance, type StyleBase,
+  type Array, type ClassToken, type Connection, type Instance, type StyleBase,
   type StyleRule, type Unknown, type Yield,
 }
 
@@ -10,10 +10,10 @@ pub fn class() -> ClassToken(Instance(StyleBase(Unknown))) {
 }
 
 /// Calls `StyleBase:GetStyleRules`.
-@external(javascript, "roblox:method_list", "GetStyleRules")
+@external(javascript, "roblox:method_array", "GetStyleRules")
 pub fn get_style_rules(
   self: Instance(StyleBase(sub)),
-) -> List(Instance(Unknown))
+) -> Array(Instance(Unknown))
 
 /// Calls `StyleBase:InsertStyleRule`.
 @external(javascript, "roblox:method", "InsertStyleRule")
@@ -27,7 +27,7 @@ pub fn insert_style_rule(
 @external(javascript, "roblox:method", "SetStyleRules")
 pub fn set_style_rules(
   self: Instance(StyleBase(sub)),
-  rules rules: List(Instance(sub_1)),
+  rules rules: Array(Instance(sub_1)),
 ) -> Nil
 
 /// Connects to the `StyleBase.StyleRulesChanged` event.

@@ -1,6 +1,6 @@
 import roblox/types.{
-  type AudioFader, type ClassToken, type Connection, type Instance, type Unknown,
-  type Variant, type Wire, type Yield,
+  type Array, type AudioFader, type ClassToken, type Connection, type Instance,
+  type Unknown, type Variant, type Wire, type Yield,
 }
 
 /// Class token for narrowing values to `AudioFader`.
@@ -29,19 +29,19 @@ pub fn volume(self: Instance(AudioFader)) -> Float
 pub fn set_volume(self: Instance(AudioFader), value value: Float) -> Nil
 
 /// Calls `AudioFader:GetConnectedWires`.
-@external(javascript, "roblox:method_list", "GetConnectedWires")
+@external(javascript, "roblox:method_array", "GetConnectedWires")
 pub fn get_connected_wires(
   self: Instance(AudioFader),
   pin pin: String,
-) -> List(Instance(Unknown))
+) -> Array(Instance(Unknown))
 
 /// Calls `AudioFader:GetInputPins`.
-@external(javascript, "roblox:method_list", "GetInputPins")
-pub fn get_input_pins(self: Instance(AudioFader)) -> List(Variant)
+@external(javascript, "roblox:method_array", "GetInputPins")
+pub fn get_input_pins(self: Instance(AudioFader)) -> Array(Variant)
 
 /// Calls `AudioFader:GetOutputPins`.
-@external(javascript, "roblox:method_list", "GetOutputPins")
-pub fn get_output_pins(self: Instance(AudioFader)) -> List(Variant)
+@external(javascript, "roblox:method_array", "GetOutputPins")
+pub fn get_output_pins(self: Instance(AudioFader)) -> Array(Variant)
 
 /// Connects to the `AudioFader.WiringChanged` event.
 @external(javascript, "roblox:event_connect", "WiringChanged")

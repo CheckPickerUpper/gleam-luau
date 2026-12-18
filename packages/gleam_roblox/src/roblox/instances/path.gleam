@@ -1,7 +1,7 @@
 import roblox/enums/path_status
 import roblox/types.{
-  type ClassToken, type Connection, type Instance, type Path, type Variant,
-  type Vector3, type Yield,
+  type Array, type ClassToken, type Connection, type Instance, type Path,
+  type Variant, type Vector3, type Yield,
 }
 
 /// Class token for narrowing values to `Path`.
@@ -14,8 +14,8 @@ pub fn class() -> ClassToken(Instance(Path)) {
 pub fn status(self: Instance(Path)) -> path_status.PathStatus
 
 /// Calls `Path:GetWaypoints`.
-@external(javascript, "roblox:method_list", "GetWaypoints")
-pub fn get_waypoints(self: Instance(Path)) -> List(Variant)
+@external(javascript, "roblox:method_array", "GetWaypoints")
+pub fn get_waypoints(self: Instance(Path)) -> Array(Variant)
 
 /// Calls `Path:CheckOcclusionAsync`.
 @external(javascript, "roblox:yield_method", "CheckOcclusionAsync")

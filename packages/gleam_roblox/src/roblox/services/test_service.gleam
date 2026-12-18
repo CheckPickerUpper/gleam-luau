@@ -1,6 +1,6 @@
 import gleam/option.{type Option}
 import roblox/types.{
-  type ClassToken, type Connection, type Instance, type LuauFunction,
+  type Array, type ClassToken, type Connection, type Instance, type LuauFunction,
   type TestCase, type TestRunResult, type TestService, type TestSuite,
   type Unknown, type Variant, type Yield,
 }
@@ -180,8 +180,8 @@ pub fn get_test_controls(
 ) -> Variant
 
 /// Calls `TestService:ListTests`.
-@external(javascript, "roblox:method_list", "ListTests")
-pub fn list_tests(self: Instance(TestService)) -> List(Variant)
+@external(javascript, "roblox:method_array", "ListTests")
+pub fn list_tests(self: Instance(TestService)) -> Array(Variant)
 
 /// Calls `TestService:Message`.
 @external(javascript, "roblox:method", "Message")

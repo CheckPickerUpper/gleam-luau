@@ -10,11 +10,25 @@ mod compile_project_error;
 mod dts;
 mod gleam;
 mod luau;
+mod required_native_modules;
+mod roblox_bindings;
+mod variant_layout;
 
-pub use compile_module_error::{CompileModuleError, LuauRefusal};
+pub use compile_module_error::{CompileModuleError, LuauRefusal, RequirePathRefusal};
 pub use compile_project_error::CompileProjectError;
+pub use dts::{DeclarationFile, DeclarationModule, declaration_header, render_declaration_module};
 use gleam_core::{Warning, build::Origin, warning::WarningEmitter};
-pub use luau::LuauRequireStyle;
+pub use luau::{
+    ChildLookupFailure, ChildLookupMethod, FolderFileStem, InstanceProperty, InstanceRoot,
+    LuauRequireStyle, ModuleFileExtension, ModuleFilePlacement, ModuleName, RelativeRequire,
+    RequireAlias, RequirePath, RequirePathName, RequireRoute, RequireStep, ServiceLookupMethod,
+    folder_module_name, read_module_name, read_require_route, read_require_string_path,
+    resolve_relative_require, strip_folder_stem,
+};
+pub use required_native_modules::{
+    NativeRequire, RequiredNativeModules, UncheckedPlace, UncheckedRequire,
+};
+pub use roblox_bindings::{GenerateRobloxError, GeneratedRobloxPackage, generate_roblox_bindings};
 
 /// The source of one Gleam module.
 #[derive(Clone, Copy, Debug)]
@@ -25,16 +39,14 @@ pub struct GleamModule<'source> {
     pub source: &'source str,
 }
 
-impl GleamModule<'_> {
-    fn source_path(self) -> String {
-        format!("src/{}.gleam", self.module_name)
-    }
+pub(crate) fn module_source_path(module: GleamModule<'_>) -> String {
+    format!("src/{}.gleam", module.module_name)
+}
 
-    fn not_loaded(self) -> CompileModuleError {
-        CompileModuleError::SourceModuleNotLoaded {
-            module_name: self.module_name.to_owned(),
-            path: self.source_path(),
-        }
+fn module_not_loaded(module: GleamModule<'_>) -> CompileModuleError {
+    CompileModuleError::SourceModuleNotLoaded {
+        module_name: module.module_name.to_owned(),
+        path: module_source_path(module),
     }
 }
 
@@ -64,13 +76,13 @@ pub struct CompiledProject {
     /// Emitted Luau modules keyed by Gleam module name, including bundled stdlib runtimes.
     pub modules: BTreeMap<String, String>,
     /// Emitted TypeScript `.d.ts` declarations keyed by Gleam module name (without `.d.ts` suffix).
-    pub dts_modules: BTreeMap<String, String>,
+    pub dts_modules: BTreeMap<String, DeclarationModule>,
     /// Canonical package root directories for the root package and all production dependencies
     /// (Local, Hex, and Git).
     pub package_roots: Vec<PathBuf>,
-    /// Relative native Luau module paths referenced by compiled `roblox:./` or `roblox:../`
-    /// externals, resolved against the common output root without `.luau` extension.
-    pub external_luau_modules: BTreeSet<String>,
+    /// The modules relative `roblox:` externals name, with the Gleam modules naming each, and
+    /// the externals that reach above the output folder.
+    pub external_luau_modules: RequiredNativeModules,
 }
 
 /// Result of compiling a Gleam project together with resolved package metadata.
@@ -102,9 +114,9 @@ pub struct CompiledTestProject {
     pub test_modules: Vec<CompiledTestModule>,
     /// Canonical package root directories for the root package and all resolved dependencies.
     pub package_roots: Vec<PathBuf>,
-    /// Relative native Luau module paths referenced by compiled `roblox:./` or `roblox:../`
-    /// externals, resolved against the common output root without `.luau` extension.
-    pub external_luau_modules: BTreeSet<String>,
+    /// The modules relative `roblox:` externals name, with the Gleam modules naming each, and
+    /// the externals that reach above the output folder.
+    pub external_luau_modules: RequiredNativeModules,
 }
 
 /// Result of compiling a Gleam project's tests together with resolved package metadata.
@@ -151,11 +163,27 @@ pub fn compile_project_with_require_style(
     project_root: &Path,
     require_style: LuauRequireStyle,
 ) -> PackageCompilation<CompileProjectError> {
-    let ProjectCompilation { output, warnings } =
-        compile_project_details_with_require_style(project_root, require_style);
+    let (warning_emitter, warnings) = WarningEmitter::vector();
+    let output = gleam::check_project(
+        project_root,
+        gleam::ProjectMode::Production,
+        &warning_emitter,
+        warnings.clone(),
+    )
+    .and_then(|project| {
+        luau::emit_project(
+            &project,
+            require_style,
+            luau::ProjectDeclarationRequirements {
+                runtime_exports: &BTreeSet::new(),
+                dependency_constructor_types: &BTreeMap::new(),
+            },
+        )
+    })
+    .map(|compiled| compiled.modules);
     PackageCompilation {
-        output: output.map(|compiled| compiled.modules),
-        warnings,
+        output,
+        warnings: warnings.take(),
     }
 }
 
@@ -172,7 +200,23 @@ pub fn compile_project_details_with_require_style(
         &warning_emitter,
         warnings.clone(),
     )
-    .and_then(|project| luau::emit_project(&project, require_style));
+    .and_then(|project| {
+        let declarations = dts::emit_project_declarations(&project)?;
+        let compiled = luau::emit_project(
+            &project,
+            require_style,
+            luau::ProjectDeclarationRequirements {
+                runtime_exports: &declarations.runtime_exports,
+                dependency_constructor_types: &declarations.dependency_constructor_types,
+            },
+        )?;
+        Ok(CompiledProject {
+            modules: compiled.modules,
+            dts_modules: declarations.dts_modules,
+            package_roots: compiled.package_roots,
+            external_luau_modules: compiled.external_luau_modules,
+        })
+    });
     ProjectCompilation {
         output,
         warnings: warnings.take(),
@@ -191,7 +235,14 @@ pub fn compile_project_tests(project_root: &Path) -> TestProjectCompilation {
     )
     .and_then(|project| {
         let test_modules = discover_test_modules(&project.built.root_package.modules);
-        let compiled = luau::emit_project(&project, LuauRequireStyle::StringPath)?;
+        let compiled = luau::emit_project(
+            &project,
+            LuauRequireStyle::StringPath,
+            luau::ProjectDeclarationRequirements {
+                runtime_exports: &BTreeSet::new(),
+                dependency_constructor_types: &BTreeMap::new(),
+            },
+        )?;
         Ok(CompiledTestProject {
             modules: compiled.modules,
             test_modules,
@@ -243,7 +294,7 @@ fn compile_package(
             .iter()
             .find(|module| !output.contains_key(module.module_name))
         {
-            return Err(module.not_loaded());
+            return Err(module_not_loaded(*module));
         }
         Ok(output)
     });
@@ -276,7 +327,7 @@ pub fn compile_module_with_require_style(
         output: output.and_then(|mut modules| {
             modules
                 .remove(module.module_name)
-                .ok_or_else(|| module.not_loaded())
+                .ok_or_else(|| module_not_loaded(module))
         }),
         warnings,
     }

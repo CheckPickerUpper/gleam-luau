@@ -1,6 +1,6 @@
 import gleam/option.{type Option}
 import roblox/types.{
-  type ClassToken, type Instance, type ParticipantHandle,
+  type Array, type ClassToken, type Instance, type ParticipantHandle,
   type TestCoordinatorService, type Variant, type Yield,
 }
 
@@ -29,18 +29,18 @@ pub fn signal(
 ) -> Nil
 
 /// Calls `TestCoordinatorService:AwaitAllAsync`.
-@external(javascript, "roblox:yield_method_list", "AwaitAllAsync")
+@external(javascript, "roblox:yield_method_array", "AwaitAllAsync")
 pub fn await_all_async(
   self: Instance(TestCoordinatorService),
-  pending_ids pending_ids: List(Variant),
+  pending_ids pending_ids: Array(Variant),
   yield yield: Yield,
-) -> List(Variant)
+) -> Array(Variant)
 
 /// Calls `TestCoordinatorService:AwaitAnyAsync`.
 @external(javascript, "roblox:yield_method", "AwaitAnyAsync")
 pub fn await_any_async(
   self: Instance(TestCoordinatorService),
-  pending_ids pending_ids: List(Variant),
+  pending_ids pending_ids: Array(Variant),
   yield yield: Yield,
 ) -> Variant
 
@@ -57,6 +57,6 @@ pub fn await_signal_async(
 pub fn barrier_async(
   self: Instance(TestCoordinatorService),
   name name: String,
-  participant_ids participant_ids: List(Variant),
+  participant_ids participant_ids: Array(Variant),
   yield yield: Yield,
 ) -> Nil

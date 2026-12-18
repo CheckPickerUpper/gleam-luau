@@ -1,6 +1,6 @@
 import roblox/types.{
-  type AudioEcho, type ClassToken, type Connection, type Instance, type Unknown,
-  type Variant, type Wire, type Yield,
+  type Array, type AudioEcho, type ClassToken, type Connection, type Instance,
+  type Unknown, type Variant, type Wire, type Yield,
 }
 
 /// Class token for narrowing values to `AudioEcho`.
@@ -61,19 +61,19 @@ pub fn wet_level(self: Instance(AudioEcho)) -> Float
 pub fn set_wet_level(self: Instance(AudioEcho), value value: Float) -> Nil
 
 /// Calls `AudioEcho:GetConnectedWires`.
-@external(javascript, "roblox:method_list", "GetConnectedWires")
+@external(javascript, "roblox:method_array", "GetConnectedWires")
 pub fn get_connected_wires(
   self: Instance(AudioEcho),
   pin pin: String,
-) -> List(Instance(Unknown))
+) -> Array(Instance(Unknown))
 
 /// Calls `AudioEcho:GetInputPins`.
-@external(javascript, "roblox:method_list", "GetInputPins")
-pub fn get_input_pins(self: Instance(AudioEcho)) -> List(Variant)
+@external(javascript, "roblox:method_array", "GetInputPins")
+pub fn get_input_pins(self: Instance(AudioEcho)) -> Array(Variant)
 
 /// Calls `AudioEcho:GetOutputPins`.
-@external(javascript, "roblox:method_list", "GetOutputPins")
-pub fn get_output_pins(self: Instance(AudioEcho)) -> List(Variant)
+@external(javascript, "roblox:method_array", "GetOutputPins")
+pub fn get_output_pins(self: Instance(AudioEcho)) -> Array(Variant)
 
 /// Connects to the `AudioEcho.WiringChanged` event.
 @external(javascript, "roblox:event_connect", "WiringChanged")

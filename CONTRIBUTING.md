@@ -20,7 +20,7 @@ Bug reports, minimal Gleam reproductions, and questions in GitHub Discussions ar
 
 - All Rust warnings, `clippy::all`, and `clippy::pedantic` are denied.
 - `unsafe_code` is forbidden.
-- `unwrap`, `expect`, `panic`, `todo`, `unimplemented`, `as` casts, direct slice indexing, wildcard enum match arms (`_`), and `#[allow(...)]` attributes are denied.
+- `unwrap`, `expect`, `panic`, `todo`, `unimplemented`, `as` casts, direct slice indexing, wildcard enum match arms (`_`), and `#[allow(...)]` attributes are denied (except `unwrap`, `expect`, `panic`, and indexing in tests per `clippy.toml`).
 - Handle enum variants exhaustively and return named error types instead of panicking or discarding errors.
 - Do not add new Cargo dependencies without discussing them in the linked issue first.
 - Generated Gleam packages (`packages/gleam_roblox`) must build with `gleam build --warnings-as-errors`.
@@ -35,7 +35,7 @@ cargo clippy --all-targets
 cargo test
 ```
 
-If you change `gleam_roblox` generator code under `src/cli/generate_roblox/`, also regenerate the package and verify a strict Gleam build:
+If you change `gleam_roblox` generator code under `src/roblox_bindings/` or the CLI wrapper in `src/cli/generate_roblox.rs`, also regenerate the package and verify a strict Gleam build:
 
 ```sh
 cargo run -- generate-roblox --dump Full-API-Dump.json --out packages/gleam_roblox/src --clean

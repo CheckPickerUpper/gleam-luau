@@ -1,6 +1,6 @@
 import gleam/option.{type Option}
 import roblox/types.{
-  type ClassToken, type FloatCurve, type Instance, type Variant,
+  type Array, type ClassToken, type FloatCurve, type Instance, type Variant,
   type Vector3Curve,
 }
 
@@ -14,11 +14,11 @@ pub fn class() -> ClassToken(Instance(Vector3Curve)) {
 pub fn new() -> Instance(Vector3Curve)
 
 /// Calls `Vector3Curve:GetValueAtTime`.
-@external(javascript, "roblox:method_list", "GetValueAtTime")
+@external(javascript, "roblox:method_array", "GetValueAtTime")
 pub fn get_value_at_time(
   self: Instance(Vector3Curve),
   time time: Float,
-) -> List(Variant)
+) -> Array(Variant)
 
 /// Calls `Vector3Curve:X`.
 @external(javascript, "roblox:method_option", "X")

@@ -1,8 +1,8 @@
 import gleam/option.{type Option}
 import roblox/enums/asset_type
 import roblox/types.{
-  type AssetService, type AudioPages, type AudioSearchParams, type BasePart,
-  type ClassToken, type Content, type Decal, type EditableImage,
+  type Array, type AssetService, type AudioPages, type AudioSearchParams,
+  type BasePart, type ClassToken, type Content, type Decal, type EditableImage,
   type EditableMesh, type FaceInstance, type Instance, type LuauFunction,
   type MeshPart, type Object, type PVInstance, type Pages, type Player,
   type SurfaceAppearance, type Texture, type TriangleMeshPart, type Unknown,
@@ -33,18 +33,18 @@ pub fn create_editable_mesh(
 ) -> Option(EditableMesh)
 
 /// Calls `AssetService:GetComposedDecalLayers`.
-@external(javascript, "roblox:method_list", "GetComposedDecalLayers")
+@external(javascript, "roblox:method_array", "GetComposedDecalLayers")
 pub fn get_composed_decal_layers(
   self: Instance(AssetService),
   decal decal: Instance(FaceInstance(Decal(sub_1))),
-) -> List(Variant)
+) -> Array(Variant)
 
 /// Calls `AssetService:ComposeDecalAsync`.
 @external(javascript, "roblox:yield_method", "ComposeDecalAsync")
 pub fn compose_decal_async(
   self: Instance(AssetService),
   decal decal: Instance(FaceInstance(Decal(sub_1))),
-  layers layers: List(Variant),
+  layers layers: Array(Variant),
   yield yield: Yield,
 ) -> Nil
 
@@ -151,20 +151,20 @@ pub fn create_texture_async(
 ) -> Option(Instance(FaceInstance(Decal(Texture))))
 
 /// Calls `AssetService:GetAssetIdsForPackageAsync`.
-@external(javascript, "roblox:yield_method_list", "GetAssetIdsForPackageAsync")
+@external(javascript, "roblox:yield_method_array", "GetAssetIdsForPackageAsync")
 pub fn get_asset_ids_for_package_async(
   self: Instance(AssetService),
   package_asset_id package_asset_id: Int,
   yield yield: Yield,
-) -> List(Variant)
+) -> Array(Variant)
 
 /// Calls `AssetService:GetAudioMetadataAsync`.
-@external(javascript, "roblox:yield_method_list", "GetAudioMetadataAsync")
+@external(javascript, "roblox:yield_method_array", "GetAudioMetadataAsync")
 pub fn get_audio_metadata_async(
   self: Instance(AssetService),
-  id_list id_list: List(Variant),
+  id_list id_list: Array(Variant),
   yield yield: Yield,
-) -> List(Variant)
+) -> Array(Variant)
 
 /// Calls `AssetService:GetBundleDetailsAsync`.
 @external(javascript, "roblox:yield_method", "GetBundleDetailsAsync")

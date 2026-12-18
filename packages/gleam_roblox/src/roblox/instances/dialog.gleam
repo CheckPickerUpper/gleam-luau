@@ -2,8 +2,8 @@ import roblox/enums/dialog_behavior_type
 import roblox/enums/dialog_purpose
 import roblox/enums/dialog_tone
 import roblox/types.{
-  type ClassToken, type Connection, type Dialog, type Instance, type Unknown,
-  type Vector3, type Yield,
+  type Array, type ClassToken, type Connection, type Dialog, type Instance,
+  type Unknown, type Vector3, type Yield,
 }
 
 /// Class token for narrowing values to `Dialog`.
@@ -113,8 +113,8 @@ pub fn trigger_offset(self: Instance(Dialog)) -> Vector3
 pub fn set_trigger_offset(self: Instance(Dialog), value value: Vector3) -> Nil
 
 /// Calls `Dialog:GetCurrentPlayers`.
-@external(javascript, "roblox:method_list", "GetCurrentPlayers")
-pub fn get_current_players(self: Instance(Dialog)) -> List(Instance(Unknown))
+@external(javascript, "roblox:method_array", "GetCurrentPlayers")
+pub fn get_current_players(self: Instance(Dialog)) -> Array(Instance(Unknown))
 
 /// Connects to the `Dialog.DialogChoiceSelected` event.
 @external(javascript, "roblox:event_connect", "DialogChoiceSelected")

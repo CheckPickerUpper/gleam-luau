@@ -1,6 +1,6 @@
 import roblox/types.{
-  type BadgeService, type ClassToken, type Instance, type User, type Variant,
-  type Yield,
+  type Array, type BadgeService, type ClassToken, type Instance, type User,
+  type Variant, type Yield,
 }
 
 /// Class token for narrowing values to `BadgeService`.
@@ -22,13 +22,13 @@ pub fn award_badge_async(
 ) -> Bool
 
 /// Calls `BadgeService:CheckUserBadgesAsync`.
-@external(javascript, "roblox:yield_method_list", "CheckUserBadgesAsync")
+@external(javascript, "roblox:yield_method_array", "CheckUserBadgesAsync")
 pub fn check_user_badges_async(
   self: Instance(BadgeService),
   user_id user_id: User,
-  badge_ids badge_ids: List(Variant),
+  badge_ids badge_ids: Array(Variant),
   yield yield: Yield,
-) -> List(Variant)
+) -> Array(Variant)
 
 /// Calls `BadgeService:GetBadgeInfoAsync`.
 @external(javascript, "roblox:yield_method", "GetBadgeInfoAsync")
@@ -39,13 +39,13 @@ pub fn get_badge_info_async(
 ) -> Variant
 
 /// Calls `BadgeService:GetUserBadgesAsync`.
-@external(javascript, "roblox:yield_method_list", "GetUserBadgesAsync")
+@external(javascript, "roblox:yield_method_array", "GetUserBadgesAsync")
 pub fn get_user_badges_async(
   self: Instance(BadgeService),
   user_id user_id: User,
-  badge_ids badge_ids: List(Variant),
+  badge_ids badge_ids: Array(Variant),
   yield yield: Yield,
-) -> List(Variant)
+) -> Array(Variant)
 
 /// Calls `BadgeService:UserHasBadgeAsync`.
 @external(javascript, "roblox:yield_method", "UserHasBadgeAsync")

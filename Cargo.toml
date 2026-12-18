@@ -18,13 +18,16 @@ path = "src/main.rs"
 camino = "1.2.6"
 clap = { version = "4.6.8", features = ["derive"] }
 ecow = "0.3.1"
+full_moon = { version = "3.2.0", features = ["luau"] }
 gleam-core = { git = "https://github.com/gleam-lang/gleam.git", tag = "v1.19.2" }
+gleam-format = { git = "https://github.com/gleam-lang/gleam.git", tag = "v1.19.2" }
 imbl = "7.0.2"
 mlua = { version = "0.12.2", features = ["luau"] }
 notify = "9.0.0"
 serde = { version = "1.0.229", features = ["derive"] }
 serde_json = "1.0.154"
 src-span = { git = "https://github.com/gleam-lang/gleam.git", tag = "v1.19.2" }
+strum = { version = "0.28.0", features = ["derive"] }
 tempfile = "3.27.0"
 thiserror = "2.0.21"
 toml = "1.2.1"
@@ -58,6 +61,27 @@ map_err_ignore = "deny"
 mem_forget = "deny"
 str_to_string = "deny"
 large_stack_frames = "deny"
+unreachable = "deny"
+get_unwrap = "deny"
+lossy_float_literal = "deny"
+rc_mutex = "deny"
+rc_buffer = "deny"
+empty_drop = "deny"
+empty_enum_variants_with_brackets = "deny"
+empty_structs_with_brackets = "deny"
+mixed_read_write_in_expression = "deny"
+verbose_file_reads = "deny"
+unnecessary_self_imports = "deny"
+string_slice = "deny"
+assertions_on_result_states = "deny"
+exit = "deny"
+error_impl_error = "deny"
 
 [lints]
 workspace = true
+
+[profile.dev.package.gleam-core]
+opt-level = 2
+
+[profile.test.package.gleam-core]
+opt-level = 2

@@ -2,8 +2,8 @@ import gleam/option.{type Option}
 import roblox/enums/audio_position_type
 import roblox/enums/wind_sound_profile
 import roblox/types.{
-  type AudioWindSynthesizer, type ClassToken, type Connection, type Instance,
-  type Unknown, type Variant, type Wire, type Yield,
+  type Array, type AudioWindSynthesizer, type ClassToken, type Connection,
+  type Instance, type Unknown, type Variant, type Wire, type Yield,
 }
 
 /// Class token for narrowing values to `AudioWindSynthesizer`.
@@ -77,19 +77,19 @@ pub fn set_volume(
 ) -> Nil
 
 /// Calls `AudioWindSynthesizer:GetConnectedWires`.
-@external(javascript, "roblox:method_list", "GetConnectedWires")
+@external(javascript, "roblox:method_array", "GetConnectedWires")
 pub fn get_connected_wires(
   self: Instance(AudioWindSynthesizer),
   pin pin: String,
-) -> List(Instance(Unknown))
+) -> Array(Instance(Unknown))
 
 /// Calls `AudioWindSynthesizer:GetInputPins`.
-@external(javascript, "roblox:method_list", "GetInputPins")
-pub fn get_input_pins(self: Instance(AudioWindSynthesizer)) -> List(Variant)
+@external(javascript, "roblox:method_array", "GetInputPins")
+pub fn get_input_pins(self: Instance(AudioWindSynthesizer)) -> Array(Variant)
 
 /// Calls `AudioWindSynthesizer:GetOutputPins`.
-@external(javascript, "roblox:method_list", "GetOutputPins")
-pub fn get_output_pins(self: Instance(AudioWindSynthesizer)) -> List(Variant)
+@external(javascript, "roblox:method_array", "GetOutputPins")
+pub fn get_output_pins(self: Instance(AudioWindSynthesizer)) -> Array(Variant)
 
 /// Connects to the `AudioWindSynthesizer.WiringChanged` event.
 @external(javascript, "roblox:event_connect", "WiringChanged")

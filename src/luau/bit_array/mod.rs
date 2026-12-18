@@ -54,8 +54,24 @@ fn int_to_bytes(mut value: i128, size_bits: u32, endianness: Endianness) -> Opti
     Some(bytes)
 }
 
-fn luau_bool(value: bool) -> &'static str {
-    if value { "true" } else { "false" }
+#[derive(Clone, Copy)]
+enum IntSignedness {
+    Signed,
+    Unsigned,
+}
+
+fn endianness_luau_flag(endianness: Endianness) -> &'static str {
+    if endianness.is_big() {
+        return "true";
+    }
+    "false"
+}
+
+const fn signedness_luau_flag(signedness: IntSignedness) -> &'static str {
+    match signedness {
+        IntSignedness::Signed => "true",
+        IntSignedness::Unsigned => "false",
+    }
 }
 
 fn quote_bytes(bytes: &[u8]) -> String {

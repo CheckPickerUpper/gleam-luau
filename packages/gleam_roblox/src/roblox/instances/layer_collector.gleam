@@ -1,8 +1,8 @@
 import roblox/enums/rollout_state
 import roblox/enums/z_index_behavior
 import roblox/types.{
-  type ClassToken, type GuiBase2d, type Instance, type LayerCollector,
-  type Unknown,
+  type Array, type ClassToken, type GuiBase2d, type Instance,
+  type LayerCollector, type Unknown,
 }
 
 /// Class token for narrowing values to `LayerCollector`.
@@ -59,9 +59,9 @@ pub fn set_z_index_behavior(
 ) -> Nil
 
 /// Calls `LayerCollector:GetGuiObjectsAtPosition`.
-@external(javascript, "roblox:method_list", "GetGuiObjectsAtPosition")
+@external(javascript, "roblox:method_array", "GetGuiObjectsAtPosition")
 pub fn get_gui_objects_at_position(
   self: Instance(GuiBase2d(LayerCollector(sub))),
   x x: Int,
   y y: Int,
-) -> List(Instance(Unknown))
+) -> Array(Instance(Unknown))

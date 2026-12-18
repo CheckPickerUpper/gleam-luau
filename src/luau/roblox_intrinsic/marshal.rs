@@ -1,31 +1,122 @@
-use std::sync::Arc;
+use std::{borrow::Cow, sync::Arc};
 
-use gleam_core::type_::{Type, collapse_links};
+use gleam_core::{
+    ast::TypedExpr,
+    type_::{Type, collapse_links},
+};
 
-use super::runtime::RobloxRuntimeHelper;
-use crate::luau::{ModuleEmitter, RuntimeFunction, render_function_literal};
+use super::runtime::{RobloxRuntimeHelper, roblox_runtime_helper_name};
+use crate::luau::{
+    lower::ModuleEmitter,
+    shared_runtime::RuntimeFunction,
+    syntax::{FunctionLiteral, render_function_literal, render_tuple_literal},
+    variant_representation::{
+        render_standard_variant_value, render_standard_variant_without_fields, variant_constructor,
+    },
+};
+use crate::{
+    roblox_bindings::{FoundationPreludeType, TYPES_MODULE_PATH},
+    variant_layout::StandardVariant,
+};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(super) enum NativeValueConversion {
     Direct,
-    Option,
+    Optional,
     List,
     OptionList,
+    /// A `roblox/types.Array`: the Luau array itself, frozen when Roblox hands it over.
+    Array,
+    OptionArray,
+}
+
+/// The Gleam type that holds a Luau array.
+#[derive(Clone, Copy)]
+enum ArrayHolder {
+    /// A Gleam list, built by copying the array.
+    List,
+    /// A `roblox/types.Array`, the array itself.
+    Array,
+}
+
+pub(super) enum ParsedArgument<'module> {
+    Expression(&'module TypedExpr),
+    LiteralOptionNone,
+    LiteralOptionSome(&'module TypedExpr),
+}
+
+pub(super) enum LoweredArgumentValue {
+    Expression(String),
+    LiteralOptionNone,
+    LiteralOptionSome(String),
 }
 
 pub(super) struct LoweredArgument {
-    pub(super) expression: String,
+    pub(super) value: LoweredArgumentValue,
     pub(super) value_type: Arc<Type>,
 }
 
+#[must_use]
+pub(super) fn parse_argument(expression: &TypedExpr) -> ParsedArgument<'_> {
+    match classify_native_value(expression.type_()) {
+        NativeValueConversion::Optional
+        | NativeValueConversion::OptionList
+        | NativeValueConversion::OptionArray => {}
+        NativeValueConversion::Direct
+        | NativeValueConversion::List
+        | NativeValueConversion::Array => {
+            return ParsedArgument::Expression(expression);
+        }
+    }
+    if let Some(constructor) = variant_constructor(expression)
+        && constructor.name == "None"
+        && constructor.index == 1
+        && constructor.arity == 0
+    {
+        return ParsedArgument::LiteralOptionNone;
+    }
+    if let TypedExpr::Call { fun, arguments, .. } = expression
+        && let [inner] = arguments.as_slice()
+        && let Some(constructor) = variant_constructor(fun)
+        && constructor.name == "Some"
+        && constructor.index == 0
+        && constructor.arity == 1
+    {
+        return ParsedArgument::LiteralOptionSome(&inner.value);
+    }
+    ParsedArgument::Expression(expression)
+}
+
+#[must_use]
+fn gleam_argument_expression(value: &LoweredArgumentValue) -> Cow<'_, str> {
+    match value {
+        LoweredArgumentValue::Expression(expression) => Cow::Borrowed(expression.as_str()),
+        LoweredArgumentValue::LiteralOptionNone => Cow::Owned(
+            render_standard_variant_without_fields(StandardVariant::OptionNone),
+        ),
+        LoweredArgumentValue::LiteralOptionSome(inner) => Cow::Owned(
+            render_standard_variant_value(StandardVariant::OptionSome, inner),
+        ),
+    }
+}
+
+#[derive(PartialEq, Eq)]
 enum CallbackReturnConversion {
     Value(NativeValueConversion),
     Tuple(Vec<NativeValueConversion>),
 }
 
+#[derive(PartialEq, Eq)]
 pub(super) struct CallbackSignature {
     parameters: Vec<NativeValueConversion>,
     return_conversion: CallbackReturnConversion,
+}
+
+#[derive(PartialEq, Eq)]
+pub(super) enum TupleReturnPlan {
+    Dynamic,
+    Direct { arity: usize },
+    Converted(Vec<NativeValueConversion>),
 }
 
 struct WrappedCallbackCall {
@@ -46,10 +137,27 @@ impl CallbackSignature {
 }
 
 #[must_use]
-fn classify_native_value(value_type: Arc<Type>) -> NativeValueConversion {
+fn find_array_holder(value_type: &Type) -> Option<ArrayHolder> {
+    match (value_type.list_type(), value_type) {
+        (Some(_), _) => Some(ArrayHolder::List),
+        (None, Type::Named { module, name, .. })
+            if module == TYPES_MODULE_PATH
+                && name == <&'static str>::from(FoundationPreludeType::Array) =>
+        {
+            Some(ArrayHolder::Array)
+        }
+        (None, Type::Named { .. } | Type::Fn { .. } | Type::Tuple { .. } | Type::Var { .. }) => {
+            None
+        }
+    }
+}
+
+#[must_use]
+pub(super) fn classify_native_value(value_type: Arc<Type>) -> NativeValueConversion {
     let resolved = collapse_links(value_type);
-    match resolved.list_type() {
-        Some(_) => NativeValueConversion::List,
+    match find_array_holder(&resolved) {
+        Some(ArrayHolder::List) => NativeValueConversion::List,
+        Some(ArrayHolder::Array) => NativeValueConversion::Array,
         None => match resolved.as_ref() {
             Type::Named {
                 module,
@@ -57,9 +165,10 @@ fn classify_native_value(value_type: Arc<Type>) -> NativeValueConversion {
                 arguments,
                 ..
             } if module == "gleam/option" && name == "Option" => match arguments.as_slice() {
-                [inner] => match collapse_links(inner.clone()).list_type() {
-                    Some(_) => NativeValueConversion::OptionList,
-                    None => NativeValueConversion::Option,
+                [inner] => match find_array_holder(&collapse_links(inner.clone())) {
+                    Some(ArrayHolder::List) => NativeValueConversion::OptionList,
+                    Some(ArrayHolder::Array) => NativeValueConversion::OptionArray,
+                    None => NativeValueConversion::Optional,
                 },
                 [] | [_, _, ..] => NativeValueConversion::Direct,
             },
@@ -126,9 +235,33 @@ pub(super) fn classify_callback_signature(callback_type: Arc<Type>) -> CallbackS
 pub(super) fn needs_native_conversion(conversion: NativeValueConversion) -> bool {
     match conversion {
         NativeValueConversion::Direct => false,
-        NativeValueConversion::Option
+        NativeValueConversion::Optional
         | NativeValueConversion::List
-        | NativeValueConversion::OptionList => true,
+        | NativeValueConversion::OptionList
+        | NativeValueConversion::Array
+        | NativeValueConversion::OptionArray => true,
+    }
+}
+
+#[must_use]
+pub(super) fn classify_tuple_return(return_type: Arc<Type>) -> TupleReturnPlan {
+    let resolved = collapse_links(return_type);
+    let elements = match resolved.as_ref() {
+        Type::Tuple { elements } => elements.as_slice(),
+        Type::Named { .. } | Type::Fn { .. } | Type::Var { .. } => {
+            return TupleReturnPlan::Dynamic;
+        }
+    };
+    let conversions = elements
+        .iter()
+        .cloned()
+        .map(classify_native_value)
+        .collect::<Vec<_>>();
+    if conversions.iter().copied().any(needs_native_conversion) {
+        return TupleReturnPlan::Converted(conversions);
+    }
+    TupleReturnPlan::Direct {
+        arity: elements.len(),
     }
 }
 
@@ -136,9 +269,11 @@ pub(super) fn needs_native_conversion(conversion: NativeValueConversion) -> bool
 pub(super) fn option_from_luau_helper(value_type: Arc<Type>) -> RobloxRuntimeHelper {
     match classify_native_value(value_type) {
         NativeValueConversion::OptionList => RobloxRuntimeHelper::OptionArrayToList,
+        NativeValueConversion::OptionArray => RobloxRuntimeHelper::OptionFreezeArray,
         NativeValueConversion::Direct
-        | NativeValueConversion::Option
-        | NativeValueConversion::List => RobloxRuntimeHelper::Option,
+        | NativeValueConversion::Optional
+        | NativeValueConversion::List
+        | NativeValueConversion::Array => RobloxRuntimeHelper::ToOption,
     }
 }
 
@@ -147,31 +282,101 @@ pub(super) fn option_to_luau_helper(value_type: Arc<Type>) -> RobloxRuntimeHelpe
     match classify_native_value(value_type) {
         NativeValueConversion::OptionList => RobloxRuntimeHelper::FromOptionListToArray,
         NativeValueConversion::Direct
-        | NativeValueConversion::Option
-        | NativeValueConversion::List => RobloxRuntimeHelper::FromOption,
+        | NativeValueConversion::Optional
+        | NativeValueConversion::List
+        | NativeValueConversion::Array
+        | NativeValueConversion::OptionArray => RobloxRuntimeHelper::FromOption,
+    }
+}
+
+#[must_use]
+pub(super) fn property_set_conversion(value_type: Arc<Type>) -> NativeValueConversion {
+    match classify_native_value(value_type) {
+        NativeValueConversion::List => NativeValueConversion::List,
+        NativeValueConversion::Direct
+        | NativeValueConversion::Optional
+        | NativeValueConversion::OptionList
+        | NativeValueConversion::Array
+        | NativeValueConversion::OptionArray => NativeValueConversion::Direct,
     }
 }
 
 impl ModuleEmitter<'_, '_> {
-    pub(super) fn convert_native_arguments(&mut self, arguments: &[LoweredArgument]) -> String {
+    pub(super) fn materialize_gleam_argument<'value>(
+        &mut self,
+        value: &'value LoweredArgumentValue,
+    ) -> Cow<'value, str> {
+        match value {
+            LoweredArgumentValue::Expression(_) => {}
+            LoweredArgumentValue::LiteralOptionNone
+            | LoweredArgumentValue::LiteralOptionSome(_) => {
+                self.runtime_functions.insert(RuntimeFunction::VariantMeta);
+            }
+        }
+        gleam_argument_expression(value)
+    }
+
+    pub(super) fn convert_native_arguments(
+        &mut self,
+        arguments: &[LoweredArgument],
+    ) -> Vec<String> {
         arguments
             .iter()
             .map(|argument| {
                 let conversion = classify_native_value(argument.value_type.clone());
-                self.render_gleam_to_luau_value(&argument.expression, conversion)
+                match conversion {
+                    NativeValueConversion::Direct | NativeValueConversion::Array => self
+                        .materialize_gleam_argument(&argument.value)
+                        .into_owned(),
+                    NativeValueConversion::List => {
+                        let expression = self.materialize_gleam_argument(&argument.value);
+                        self.call_runtime_one(RobloxRuntimeHelper::ListToArray, &expression)
+                    }
+                    NativeValueConversion::Optional
+                    | NativeValueConversion::OptionList
+                    | NativeValueConversion::OptionArray => self.render_option_argument(argument),
+                }
             })
-            .collect::<Vec<_>>()
-            .join(", ")
+            .collect()
+    }
+
+    pub(super) fn convert_option_argument(&mut self, argument: &LoweredArgument) -> String {
+        self.render_option_argument(argument)
+    }
+
+    fn render_option_argument(&mut self, argument: &LoweredArgument) -> String {
+        match &argument.value {
+            LoweredArgumentValue::LiteralOptionNone => "nil".to_owned(),
+            LoweredArgumentValue::LiteralOptionSome(inner) => {
+                match classify_native_value(argument.value_type.clone()) {
+                    NativeValueConversion::OptionList => {
+                        self.call_runtime_one(RobloxRuntimeHelper::ListToArray, inner)
+                    }
+                    NativeValueConversion::Direct
+                    | NativeValueConversion::Optional
+                    | NativeValueConversion::List
+                    | NativeValueConversion::Array
+                    | NativeValueConversion::OptionArray => inner.clone(),
+                }
+            }
+            LoweredArgumentValue::Expression(expression) => {
+                let helper = option_to_luau_helper(argument.value_type.clone());
+                self.call_runtime_one(helper, expression)
+            }
+        }
     }
 
     pub(super) fn convert_property_value(&mut self, argument: &LoweredArgument) -> String {
-        match classify_native_value(argument.value_type.clone()) {
+        let expression = self.materialize_gleam_argument(&argument.value);
+        match property_set_conversion(argument.value_type.clone()) {
             NativeValueConversion::List => {
-                self.call_runtime_one(RobloxRuntimeHelper::ListToArray, &argument.expression)
+                self.call_runtime_one(RobloxRuntimeHelper::ListToArray, &expression)
             }
             NativeValueConversion::Direct
-            | NativeValueConversion::Option
-            | NativeValueConversion::OptionList => argument.expression.clone(),
+            | NativeValueConversion::Optional
+            | NativeValueConversion::OptionList
+            | NativeValueConversion::Array
+            | NativeValueConversion::OptionArray => expression.into_owned(),
         }
     }
 
@@ -189,18 +394,17 @@ impl ModuleEmitter<'_, '_> {
         raw_call: &str,
         return_type: Arc<Type>,
     ) -> String {
-        let resolved = collapse_links(return_type);
-        let conversions = match resolved.as_ref() {
-            Type::Tuple { elements } => elements
-                .iter()
-                .cloned()
-                .map(classify_native_value)
-                .collect::<Vec<_>>(),
-            Type::Named { .. } | Type::Fn { .. } | Type::Var { .. } => Vec::new(),
+        let conversions = match classify_tuple_return(return_type) {
+            TupleReturnPlan::Dynamic => {
+                let helper = self.insert_roblox_runtime(RobloxRuntimeHelper::PackTuple);
+                return format!("{helper}(nil, {raw_call})");
+            }
+            TupleReturnPlan::Direct { arity } => {
+                let helper = self.insert_roblox_runtime(RobloxRuntimeHelper::PackTuple);
+                return format!("{helper}({arity}, {raw_call})");
+            }
+            TupleReturnPlan::Converted(conversions) => conversions,
         };
-        if !conversions.iter().copied().any(needs_native_conversion) {
-            return self.call_runtime_one(RobloxRuntimeHelper::PackTuple, raw_call);
-        }
         let parameters = (0..conversions.len())
             .map(|index| format!("gleam_r_{index}"))
             .collect::<Vec<_>>()
@@ -214,8 +418,13 @@ impl ModuleEmitter<'_, '_> {
             })
             .collect::<Vec<_>>()
             .join(", ");
-        let function =
-            render_function_literal(&parameters, &format!("return {{ {converted_slots} }}"));
+        self.runtime_functions.insert(RuntimeFunction::Tuple);
+        let tuple_value = render_tuple_literal(conversions.len(), &converted_slots);
+        let body = format!("return {tuple_value}");
+        let function = render_function_literal(FunctionLiteral {
+            parameters: &parameters,
+            body: &body,
+        });
         format!("({function})({raw_call})")
     }
 
@@ -225,7 +434,11 @@ impl ModuleEmitter<'_, '_> {
         conversions: &[NativeValueConversion],
     ) -> String {
         let wrapped = self.render_wrapped_callback_call(callback_name, conversions);
-        render_function_literal(&wrapped.parameters, &format!("return {}", wrapped.call))
+        let body = format!("return {}", wrapped.call);
+        render_function_literal(FunctionLiteral {
+            parameters: &wrapped.parameters,
+            body: &body,
+        })
     }
 
     pub(super) fn render_wrapped_callback_with_return(
@@ -258,7 +471,10 @@ impl ModuleEmitter<'_, '_> {
                 )
             }
         };
-        render_function_literal(&wrapped.parameters, &body)
+        render_function_literal(FunctionLiteral {
+            parameters: &wrapped.parameters,
+            body: &body,
+        })
     }
 
     fn render_wrapped_callback_call(
@@ -292,14 +508,20 @@ impl ModuleEmitter<'_, '_> {
     ) -> String {
         match conversion {
             NativeValueConversion::Direct => value.to_owned(),
-            NativeValueConversion::Option => {
-                self.call_runtime_one(RobloxRuntimeHelper::Option, value)
+            NativeValueConversion::Optional => {
+                self.call_runtime_one(RobloxRuntimeHelper::ToOption, value)
             }
             NativeValueConversion::List => {
                 self.call_runtime_one(RobloxRuntimeHelper::ArrayToList, value)
             }
             NativeValueConversion::OptionList => {
                 self.call_runtime_one(RobloxRuntimeHelper::OptionArrayToList, value)
+            }
+            NativeValueConversion::Array => {
+                self.call_runtime_one(RobloxRuntimeHelper::FreezeArray, value)
+            }
+            NativeValueConversion::OptionArray => {
+                self.call_runtime_one(RobloxRuntimeHelper::OptionFreezeArray, value)
             }
         }
     }
@@ -310,8 +532,8 @@ impl ModuleEmitter<'_, '_> {
         conversion: NativeValueConversion,
     ) -> String {
         match conversion {
-            NativeValueConversion::Direct => value.to_owned(),
-            NativeValueConversion::Option => {
+            NativeValueConversion::Direct | NativeValueConversion::Array => value.to_owned(),
+            NativeValueConversion::Optional | NativeValueConversion::OptionArray => {
                 self.call_runtime_one(RobloxRuntimeHelper::FromOption, value)
             }
             NativeValueConversion::List => {
@@ -326,7 +548,7 @@ impl ModuleEmitter<'_, '_> {
     pub(super) fn insert_roblox_runtime(&mut self, helper: RobloxRuntimeHelper) -> &'static str {
         self.runtime_functions
             .insert(RuntimeFunction::Roblox(helper));
-        helper.name()
+        roblox_runtime_helper_name(helper)
     }
 
     pub(super) fn call_runtime_one(

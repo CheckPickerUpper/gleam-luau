@@ -1,5 +1,5 @@
 import roblox/types.{
-  type AudioChorus, type ClassToken, type Connection, type Instance,
+  type Array, type AudioChorus, type ClassToken, type Connection, type Instance,
   type Unknown, type Variant, type Wire, type Yield,
 }
 
@@ -45,19 +45,19 @@ pub fn rate(self: Instance(AudioChorus)) -> Float
 pub fn set_rate(self: Instance(AudioChorus), value value: Float) -> Nil
 
 /// Calls `AudioChorus:GetConnectedWires`.
-@external(javascript, "roblox:method_list", "GetConnectedWires")
+@external(javascript, "roblox:method_array", "GetConnectedWires")
 pub fn get_connected_wires(
   self: Instance(AudioChorus),
   pin pin: String,
-) -> List(Instance(Unknown))
+) -> Array(Instance(Unknown))
 
 /// Calls `AudioChorus:GetInputPins`.
-@external(javascript, "roblox:method_list", "GetInputPins")
-pub fn get_input_pins(self: Instance(AudioChorus)) -> List(Variant)
+@external(javascript, "roblox:method_array", "GetInputPins")
+pub fn get_input_pins(self: Instance(AudioChorus)) -> Array(Variant)
 
 /// Calls `AudioChorus:GetOutputPins`.
-@external(javascript, "roblox:method_list", "GetOutputPins")
-pub fn get_output_pins(self: Instance(AudioChorus)) -> List(Variant)
+@external(javascript, "roblox:method_array", "GetOutputPins")
+pub fn get_output_pins(self: Instance(AudioChorus)) -> Array(Variant)
 
 /// Connects to the `AudioChorus.WiringChanged` event.
 @external(javascript, "roblox:event_connect", "WiringChanged")

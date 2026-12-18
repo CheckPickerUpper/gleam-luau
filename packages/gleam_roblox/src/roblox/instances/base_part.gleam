@@ -5,10 +5,10 @@ import roblox/enums/normal_id
 import roblox/enums/render_fidelity
 import roblox/enums/surface_type
 import roblox/types.{
-  type BasePart, type BrickColor, type CFrame, type ClassToken, type Color3,
-  type Connection, type Faces, type Instance, type LuauFunction, type PVInstance,
-  type PhysicalProperties, type Player, type Unknown, type Variant, type Vector3,
-  type Yield,
+  type Array, type BasePart, type BrickColor, type CFrame, type ClassToken,
+  type Color3, type Connection, type Faces, type Instance, type LuauFunction,
+  type PVInstance, type PhysicalProperties, type Player, type Unknown,
+  type Variant, type Vector3, type Yield,
 }
 
 /// Class token for narrowing values to `BasePart`.
@@ -468,17 +468,17 @@ pub fn get_closest_point_on_surface(
 ) -> Vector3
 
 /// Calls `BasePart:GetConnectedParts`.
-@external(javascript, "roblox:method_list", "GetConnectedParts")
+@external(javascript, "roblox:method_array", "GetConnectedParts")
 pub fn get_connected_parts(
   self: Instance(PVInstance(BasePart(sub))),
   recursive recursive: Bool,
-) -> List(Instance(Unknown))
+) -> Array(Instance(Unknown))
 
 /// Calls `BasePart:GetJoints`.
-@external(javascript, "roblox:method_list", "GetJoints")
+@external(javascript, "roblox:method_array", "GetJoints")
 pub fn get_joints(
   self: Instance(PVInstance(BasePart(sub))),
-) -> List(Instance(Unknown))
+) -> Array(Instance(Unknown))
 
 /// Calls `BasePart:GetMass`.
 @external(javascript, "roblox:method", "GetMass")
@@ -497,16 +497,16 @@ pub fn get_network_ownership_auto(
 ) -> Bool
 
 /// Calls `BasePart:GetNoCollisionConstraints`.
-@external(javascript, "roblox:method_list", "GetNoCollisionConstraints")
+@external(javascript, "roblox:method_array", "GetNoCollisionConstraints")
 pub fn get_no_collision_constraints(
   self: Instance(PVInstance(BasePart(sub))),
-) -> List(Instance(Unknown))
+) -> Array(Instance(Unknown))
 
 /// Calls `BasePart:GetTouchingParts`.
-@external(javascript, "roblox:method_list", "GetTouchingParts")
+@external(javascript, "roblox:method_array", "GetTouchingParts")
 pub fn get_touching_parts(
   self: Instance(PVInstance(BasePart(sub))),
-) -> List(Instance(Unknown))
+) -> Array(Instance(Unknown))
 
 /// Calls `BasePart:GetVelocityAtPosition`.
 @external(javascript, "roblox:method", "GetVelocityAtPosition")
@@ -552,7 +552,7 @@ pub fn torque_to_angular_acceleration(
 @external(javascript, "roblox:yield_method_option", "IntersectAsync")
 pub fn intersect_async(
   self: Instance(PVInstance(BasePart(sub))),
-  parts parts: List(Instance(sub_1)),
+  parts parts: Array(Instance(sub_1)),
   collisionfidelity collisionfidelity: collision_fidelity.CollisionFidelity,
   render_fidelity render_fidelity: render_fidelity.RenderFidelity,
   yield yield: Yield,
@@ -562,7 +562,7 @@ pub fn intersect_async(
 @external(javascript, "roblox:yield_method_option", "SubtractAsync")
 pub fn subtract_async(
   self: Instance(PVInstance(BasePart(sub))),
-  parts parts: List(Instance(sub_1)),
+  parts parts: Array(Instance(sub_1)),
   collisionfidelity collisionfidelity: collision_fidelity.CollisionFidelity,
   render_fidelity render_fidelity: render_fidelity.RenderFidelity,
   yield yield: Yield,
@@ -572,7 +572,7 @@ pub fn subtract_async(
 @external(javascript, "roblox:yield_method_option", "UnionAsync")
 pub fn union_async(
   self: Instance(PVInstance(BasePart(sub))),
-  parts parts: List(Instance(sub_1)),
+  parts parts: Array(Instance(sub_1)),
   collisionfidelity collisionfidelity: collision_fidelity.CollisionFidelity,
   render_fidelity render_fidelity: render_fidelity.RenderFidelity,
   yield yield: Yield,

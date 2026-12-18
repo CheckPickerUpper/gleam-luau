@@ -1,7 +1,7 @@
 import gleam/option.{type Option}
 import roblox/types.{
-  type ClassToken, type Instance, type LocalizationTable, type Unknown,
-  type Variant,
+  type Array, type ClassToken, type Instance, type LocalizationTable,
+  type Unknown, type Variant,
 }
 
 /// Class token for narrowing values to `LocalizationTable`.
@@ -25,8 +25,8 @@ pub fn set_source_locale_id(
 ) -> Nil
 
 /// Calls `LocalizationTable:GetEntries`.
-@external(javascript, "roblox:method_list", "GetEntries")
-pub fn get_entries(self: Instance(LocalizationTable)) -> List(Variant)
+@external(javascript, "roblox:method_array", "GetEntries")
+pub fn get_entries(self: Instance(LocalizationTable)) -> Array(Variant)
 
 /// Calls `LocalizationTable:GetTranslator`.
 @external(javascript, "roblox:method_option", "GetTranslator")

@@ -2,8 +2,9 @@ import gleam/option.{type Option}
 import roblox/enums/listener_position_type
 import roblox/enums/simulation_mode
 import roblox/types.{
-  type AudioEmitter, type AudioListener, type ClassToken, type Connection,
-  type Instance, type Unknown, type Variant, type Wire, type Yield,
+  type Array, type AudioEmitter, type AudioListener, type ClassToken,
+  type Connection, type Instance, type Unknown, type Variant, type Wire,
+  type Yield,
 }
 
 /// Class token for narrowing values to `AudioListener`.
@@ -114,29 +115,29 @@ pub fn get_audibility_for(
 ) -> Float
 
 /// Calls `AudioListener:GetConnectedWires`.
-@external(javascript, "roblox:method_list", "GetConnectedWires")
+@external(javascript, "roblox:method_array", "GetConnectedWires")
 pub fn get_connected_wires(
   self: Instance(AudioListener),
   pin pin: String,
-) -> List(Instance(Unknown))
+) -> Array(Instance(Unknown))
 
 /// Calls `AudioListener:GetDistanceAttenuation`.
 @external(javascript, "roblox:method", "GetDistanceAttenuation")
 pub fn get_distance_attenuation(self: Instance(AudioListener)) -> Variant
 
 /// Calls `AudioListener:GetInputPins`.
-@external(javascript, "roblox:method_list", "GetInputPins")
-pub fn get_input_pins(self: Instance(AudioListener)) -> List(Variant)
+@external(javascript, "roblox:method_array", "GetInputPins")
+pub fn get_input_pins(self: Instance(AudioListener)) -> Array(Variant)
 
 /// Calls `AudioListener:GetInteractingEmitters`.
-@external(javascript, "roblox:method_list", "GetInteractingEmitters")
+@external(javascript, "roblox:method_array", "GetInteractingEmitters")
 pub fn get_interacting_emitters(
   self: Instance(AudioListener),
-) -> List(Instance(Unknown))
+) -> Array(Instance(Unknown))
 
 /// Calls `AudioListener:GetOutputPins`.
-@external(javascript, "roblox:method_list", "GetOutputPins")
-pub fn get_output_pins(self: Instance(AudioListener)) -> List(Variant)
+@external(javascript, "roblox:method_array", "GetOutputPins")
+pub fn get_output_pins(self: Instance(AudioListener)) -> Array(Variant)
 
 /// Calls `AudioListener:SetAngleAttenuation`.
 @external(javascript, "roblox:method", "SetAngleAttenuation")

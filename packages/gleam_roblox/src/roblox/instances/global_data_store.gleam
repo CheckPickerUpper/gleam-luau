@@ -1,7 +1,7 @@
 import roblox/types.{
-  type ClassToken, type DataStoreGetOptions, type DataStoreIncrementOptions,
-  type DataStoreSetOptions, type GlobalDataStore, type Instance,
-  type LuauFunction, type Unknown, type Variant, type Yield,
+  type Array, type ClassToken, type DataStoreGetOptions,
+  type DataStoreIncrementOptions, type DataStoreSetOptions, type GlobalDataStore,
+  type Instance, type LuauFunction, type Unknown, type Variant, type Yield,
 }
 
 /// Class token for narrowing values to `GlobalDataStore`.
@@ -13,7 +13,7 @@ pub fn class() -> ClassToken(Instance(GlobalDataStore(Unknown))) {
 @external(javascript, "roblox:yield_method", "BatchGetAsync")
 pub fn batch_get_async(
   self: Instance(GlobalDataStore(sub)),
-  keys keys: List(Variant),
+  keys keys: Array(Variant),
   options options: Variant,
   yield yield: Yield,
 ) -> Variant
@@ -33,7 +33,7 @@ pub fn increment_async(
   self: Instance(GlobalDataStore(sub)),
   key key: String,
   delta delta: Int,
-  user_ids user_ids: List(Variant),
+  user_ids user_ids: Array(Variant),
   options options: Instance(DataStoreIncrementOptions),
   yield yield: Yield,
 ) -> Variant
@@ -52,7 +52,7 @@ pub fn set_async(
   self: Instance(GlobalDataStore(sub)),
   key key: String,
   value value: Variant,
-  user_ids user_ids: List(Variant),
+  user_ids user_ids: Array(Variant),
   options options: Instance(DataStoreSetOptions),
   yield yield: Yield,
 ) -> Variant

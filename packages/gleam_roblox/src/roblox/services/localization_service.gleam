@@ -1,7 +1,7 @@
 import gleam/option.{type Option}
 import roblox/types.{
-  type ClassToken, type Instance, type LocalizationService, type Unknown,
-  type Variant, type Yield,
+  type Array, type ClassToken, type Instance, type LocalizationService,
+  type Unknown, type Variant, type Yield,
 }
 
 /// Class token for narrowing values to `LocalizationService`.
@@ -22,17 +22,17 @@ pub fn roblox_locale_id(self: Instance(LocalizationService)) -> String
 pub fn system_locale_id(self: Instance(LocalizationService)) -> String
 
 /// Calls `LocalizationService:GetCorescriptLocalizations`.
-@external(javascript, "roblox:method_list", "GetCorescriptLocalizations")
+@external(javascript, "roblox:method_array", "GetCorescriptLocalizations")
 pub fn get_corescript_localizations(
   self: Instance(LocalizationService),
-) -> List(Instance(Unknown))
+) -> Array(Instance(Unknown))
 
 /// Calls `LocalizationService:GetTableEntries`.
-@external(javascript, "roblox:method_list", "GetTableEntries")
+@external(javascript, "roblox:method_array", "GetTableEntries")
 pub fn get_table_entries(
   self: Instance(LocalizationService),
   instance instance: Instance(sub_1),
-) -> List(Variant)
+) -> Array(Variant)
 
 /// Calls `LocalizationService:GetCountryRegionForPlayerAsync`.
 @external(javascript, "roblox:yield_method", "GetCountryRegionForPlayerAsync")

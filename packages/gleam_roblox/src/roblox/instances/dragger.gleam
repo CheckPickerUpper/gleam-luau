@@ -1,6 +1,7 @@
 import roblox/enums/axis
 import roblox/types.{
-  type ClassToken, type Dragger, type Instance, type Ray, type Vector3,
+  type Array, type ClassToken, type Dragger, type Instance, type Ray,
+  type Vector3,
 }
 
 /// Class token for narrowing values to `Dragger`.
@@ -22,7 +23,7 @@ pub fn mouse_down(
   self: Instance(Dragger),
   mouse_part mouse_part: Instance(sub_1),
   point_on_mouse_part point_on_mouse_part: Vector3,
-  parts parts: List(Instance(sub_2)),
+  parts parts: Array(Instance(sub_2)),
 ) -> Nil
 
 /// Calls `Dragger:MouseMove`.

@@ -5,8 +5,8 @@ import roblox/enums/avatar_settings_custom_clothing_mode
 import roblox/enums/avatar_settings_hit_and_touch_detection_mode
 import roblox/enums/game_avatar_type
 import roblox/types.{
-  type ClassToken, type Instance, type NumberRange, type PlaceSettings,
-  type Variant,
+  type Array, type ClassToken, type Instance, type NumberRange,
+  type PlaceSettings, type Variant,
 }
 
 /// Class token for narrowing values to `PlaceSettings`.
@@ -19,8 +19,8 @@ pub fn class() -> ClassToken(Instance(PlaceSettings)) {
 pub fn service() -> Instance(PlaceSettings)
 
 /// Calls `PlaceSettings:GetActiveRollouts`.
-@external(javascript, "roblox:method_list", "GetActiveRollouts")
-pub fn get_active_rollouts(self: Instance(PlaceSettings)) -> List(Variant)
+@external(javascript, "roblox:method_array", "GetActiveRollouts")
+pub fn get_active_rollouts(self: Instance(PlaceSettings)) -> Array(Variant)
 
 /// Calls `PlaceSettings:GetAnimationClipsMode`.
 @external(javascript, "roblox:method", "GetAnimationClipsMode")

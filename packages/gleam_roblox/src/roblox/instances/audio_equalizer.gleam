@@ -1,6 +1,7 @@
 import roblox/types.{
-  type AudioEqualizer, type ClassToken, type Connection, type Instance,
-  type NumberRange, type Unknown, type Variant, type Wire, type Yield,
+  type Array, type AudioEqualizer, type ClassToken, type Connection,
+  type Instance, type NumberRange, type Unknown, type Variant, type Wire,
+  type Yield,
 }
 
 /// Class token for narrowing values to `AudioEqualizer`.
@@ -56,19 +57,19 @@ pub fn set_mid_range(
 ) -> Nil
 
 /// Calls `AudioEqualizer:GetConnectedWires`.
-@external(javascript, "roblox:method_list", "GetConnectedWires")
+@external(javascript, "roblox:method_array", "GetConnectedWires")
 pub fn get_connected_wires(
   self: Instance(AudioEqualizer),
   pin pin: String,
-) -> List(Instance(Unknown))
+) -> Array(Instance(Unknown))
 
 /// Calls `AudioEqualizer:GetInputPins`.
-@external(javascript, "roblox:method_list", "GetInputPins")
-pub fn get_input_pins(self: Instance(AudioEqualizer)) -> List(Variant)
+@external(javascript, "roblox:method_array", "GetInputPins")
+pub fn get_input_pins(self: Instance(AudioEqualizer)) -> Array(Variant)
 
 /// Calls `AudioEqualizer:GetOutputPins`.
-@external(javascript, "roblox:method_list", "GetOutputPins")
-pub fn get_output_pins(self: Instance(AudioEqualizer)) -> List(Variant)
+@external(javascript, "roblox:method_array", "GetOutputPins")
+pub fn get_output_pins(self: Instance(AudioEqualizer)) -> Array(Variant)
 
 /// Connects to the `AudioEqualizer.WiringChanged` event.
 @external(javascript, "roblox:event_connect", "WiringChanged")

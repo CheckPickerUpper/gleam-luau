@@ -1,8 +1,8 @@
 import gleam/option.{type Option}
 import roblox/enums/message_type
 import roblox/types.{
-  type ClassToken, type Connection, type Instance, type LogService, type Logger,
-  type User, type Variant, type Yield,
+  type Array, type ClassToken, type Connection, type Instance, type LogService,
+  type Logger, type User, type Variant, type Yield,
 }
 
 /// Class token for narrowing values to `LogService`.
@@ -27,8 +27,8 @@ pub fn error(
 ) -> Nil
 
 /// Calls `LogService:GetLogHistory`.
-@external(javascript, "roblox:method_list", "GetLogHistory")
-pub fn get_log_history(self: Instance(LogService)) -> List(Variant)
+@external(javascript, "roblox:method_array", "GetLogHistory")
+pub fn get_log_history(self: Instance(LogService)) -> Array(Variant)
 
 /// Calls `LogService:GetLogger`.
 @external(javascript, "roblox:method_option", "GetLogger")
@@ -71,12 +71,12 @@ pub fn warn(
 ) -> Nil
 
 /// Calls `LogService:GetLogHistoryAsync`.
-@external(javascript, "roblox:yield_method_list", "GetLogHistoryAsync")
+@external(javascript, "roblox:yield_method_array", "GetLogHistoryAsync")
 pub fn get_log_history_async(
   self: Instance(LogService),
   user user: User,
   yield yield: Yield,
-) -> List(Variant)
+) -> Array(Variant)
 
 /// Connects to the `LogService.MessageOut` event.
 @external(javascript, "roblox:event_connect", "MessageOut")

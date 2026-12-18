@@ -1,6 +1,6 @@
 import roblox/types.{
-  type Attachment, type CFrame, type ClassToken, type Exact, type Instance,
-  type Unknown, type Vector3,
+  type Array, type Attachment, type CFrame, type ClassToken, type Exact,
+  type Instance, type Unknown, type Vector3,
 }
 
 /// Class token for narrowing values to `Attachment`.
@@ -81,7 +81,7 @@ pub fn set_world_secondary_axis(
 ) -> Nil
 
 /// Calls `Attachment:GetConstraints`.
-@external(javascript, "roblox:method_list", "GetConstraints")
+@external(javascript, "roblox:method_array", "GetConstraints")
 pub fn get_constraints(
   self: Instance(Attachment(sub)),
-) -> List(Instance(Unknown))
+) -> Array(Instance(Unknown))
