@@ -141,6 +141,12 @@ Gleam can call an existing Luau or roblox-ts module too:
 pub fn item_name(slot: String) -> String
 ```
 
+## Why gleam-luau
+
+A game bug that the compiler can find should never reach a player. Roblox code usually fails in the same few ways: a new case nobody handled, a value that turned out to be nil, an error nobody caught. Luau's type checker lets these through, and roblox-ts narrows them but still leaves `as any`, `!` and exceptions as ways around its checks.
+
+Gleam has no null, no exceptions and no way to switch its type checker off, so each of those mistakes stops the build. Its values are plain tables and functions, which map directly onto Luau, so the safety costs nothing when the game runs.
+
 ## Guides
 
 | I want to... | Guide |
