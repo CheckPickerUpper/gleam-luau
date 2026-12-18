@@ -143,9 +143,9 @@ pub fn item_name(slot: String) -> String
 
 ## Why gleam-luau
 
-Luau in its default mode runs code that indexes a value which may be nil, and a value typed `any` skips checking in every mode. roblox-ts checks more, but `as any`, the `!` operator and `throw` still let unchecked code through, and the mistake surfaces while the game is running.
+Luau suits Roblox because it is small: there are few rules to learn, and you can make something work quickly. Gleam is small in the same way. It has one way to make a decision, one way to describe your data, no classes and no nil, and when you make a mistake its error message says in plain words what is missing and where, as the Dragon example above shows.
 
-Gleam's compiler refuses that code. A value that can be missing has the type `Option` and has to be checked before use, a call that can fail returns a `Result`, every `case` has to list every variant, and the language has no `any` type. gleam-luau turns Gleam into the same tables and functions you would write in Luau, so the checks add no work at run time.
+A lot of people making Roblox games are young and learning to program as they go. Gleam keeps the simplicity they get from Luau, and its compiler teaches them habits that experienced programmers follow on purpose: deal with every possibility, check that something exists before using it, and decide what happens when something goes wrong. They learn those habits by building their game, one error message at a time.
 
 ## Guides
 
