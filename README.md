@@ -4,7 +4,9 @@
 
 # gleam-luau
 
-**Write Roblox games in Gleam. Missed cases, forgotten nils and unhandled errors fail the build instead of the game, and the output is plain Luau ModuleScripts.**
+**Write Roblox games in Gleam. Bugs fail the build, not the game.**
+
+gleam-luau compiles Gleam to plain Luau ModuleScripts for Roblox. A switch that misses a case, a forgotten `nil` or an error nobody handles stops the build, and the code that comes out runs as fast as hand-written Luau.
 
 <p>
   <a href="https://github.com/CheckPickerUpper/gleam-luau/stargazers"><img src="https://img.shields.io/github/stars/CheckPickerUpper/gleam-luau?style=flat-square&amp;logo=github&amp;color=2D0A65" alt="GitHub stars"></a>
@@ -15,7 +17,7 @@
   <a href="LICENSE"><img src="https://img.shields.io/github/license/CheckPickerUpper/gleam-luau?style=flat-square&amp;color=FFCA28" alt="MIT license"></a>
 </p>
 
-[Why gleam-luau](#why-gleam-luau) · [Example](#example) · [Quick start](#quick-start) · [roblox-ts interop](#roblox-ts-interop) · [Guides](#guides)
+[Why gleam-luau](#why-gleam-luau) · [Compared with roblox-ts](#compared-with-roblox-ts) · [Example](#example) · [Quick start](#quick-start) · [roblox-ts interop](#roblox-ts-interop) · [Guides](#guides)
 
 </div>
 
@@ -27,11 +29,29 @@ The generated Luau is ordinary tables and functions, with Roblox calls written i
 
 On top of Gleam's checks, the Roblox bindings add:
 
-- Yielding APIs (`task.wait`, `WaitForChild`) require a zero-cost `Yield` token from `task.spawn`, `task.defer`, `task.delay`, or a top-level script parameter, so pure functions and `Store` reducers fail type checking if they try to yield.
+- Yielding APIs (`task.wait`, `WaitForChild`) require a `Yield` token, which the compiler erases from the generated Luau, from `task.spawn`, `task.defer`, `task.delay`, or a top-level script parameter, so pure functions and `Store` reducers fail type checking if they try to yield.
 - Roblox classes nest phantom types (`Instance(PVInstance(BasePart(Part(Exact))))`), so `BasePart` functions accept `Part` and `MeshPart`, while `instance.narrow` checks `IsA` at runtime and returns `Option`.
 - `Store(state)` commits each immutable update synchronously before returning or running post-commit effects and rejects re-entrant or yielding reducers at runtime.
-- Roblox functions that return an array, such as `instance.get_children`, hand back Roblox's own table as a frozen `Array`, without copying it into a list on every call.
+- Roblox functions that return an array, such as `instance.get_children`, return the table Roblox created, frozen, as an `Array`, so a call made every frame allocates no Gleam list.
 - Generated `require` calls wait for each `ModuleScript` to replicate, and after 10 seconds raise an error naming the missing path.
+
+## Compared with roblox-ts
+
+| | gleam-luau | roblox-ts |
+| --- | --- | --- |
+| A `case` or `switch` that misses a variant | Refused by the compiler | Compiles, unless you add a `never` check by hand |
+| A value that may be missing | `Option`, which must be checked | `undefined`, checked in strict mode, skipped with `!` |
+| A call that can fail | Returns a `Result` | Throws, and nothing forces a `try` |
+| Ways around the type checker | None in Gleam code | `as any`, `!`, `@ts-ignore` |
+| Calling a yielding API from a pure function | Refused: it needs a `Yield` token | Compiles |
+| Packages | Pure Gleam packages from Hex | The `@rbxts` packages on npm |
+| Calling the other side | Writes `.d.ts` files so roblox-ts imports Gleam modules | Calls Gleam modules through those files |
+
+### When to pick roblox-ts instead
+
+- You need a library from the `@rbxts` packages and no Gleam equivalent exists. A Gleam package that relies on JavaScript functions needs a Luau file for each of them before it runs on Roblox.
+- You want a tool already behind large released games. roblox-ts runs games such as BedWars, and gleam-luau is before `1.0.0`.
+- Your team writes TypeScript and doesn't want to learn Gleam. You can also keep roblox-ts and move single modules to Gleam, since each side can call the other.
 
 ## Example
 
@@ -123,7 +143,7 @@ if (rank.Variant === "Gold") {
 }
 ```
 
-TypeScript checks on the variant's name and reads labelled fields by their label, so reordering `Bronze` and `Gold` in Gleam breaks nothing on the TypeScript side.
+The `.d.ts` types each variant by its name in the `Variant` key and each labelled field by its label, so TypeScript narrows on `rank.Variant` and reads `rank.points`. This code stays correct if `Bronze` and `Gold` swap places in the Gleam type.
 
 Calling existing Luau or `roblox-ts` code from Gleam: bind the `ModuleScript` with a `roblox:` external.
 
@@ -148,7 +168,7 @@ pub fn item_name(slot: String) -> String
 
 ## Versioning
 
-Semantic Versioning (`0.y.0` may change CLI flags, emitted Luau layout, `.d.ts` shapes, or `gleam_roblox` signatures; `0.y.z` fixes bugs; breaking changes bump the major version starting at `1.0.0`).
+The project follows Semantic Versioning. Before `1.0.0`, a `0.y.0` release may change CLI flags, the emitted Luau layout, `.d.ts` shapes or `gleam_roblox` signatures, and a `0.y.z` release only fixes bugs. From `1.0.0`, a breaking change bumps the major version.
 
 ## License
 
