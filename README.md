@@ -4,7 +4,7 @@
 
 # gleam-luau
 
-**Compile Gleam directly to Roblox Luau ModuleScripts.**
+**Write Roblox games in Gleam. Missed cases, forgotten nils and unhandled errors fail the build instead of the game, and the output is plain Luau ModuleScripts.**
 
 <p>
   <a href="https://github.com/CheckPickerUpper/gleam-luau/stargazers"><img src="https://img.shields.io/github/stars/CheckPickerUpper/gleam-luau?style=flat-square&amp;logo=github&amp;color=2D0A65" alt="GitHub stars"></a>
@@ -15,19 +15,23 @@
   <a href="LICENSE"><img src="https://img.shields.io/github/license/CheckPickerUpper/gleam-luau?style=flat-square&amp;color=FFCA28" alt="MIT license"></a>
 </p>
 
-[Why gleam-luau](#why-gleam-luau) · [Example](#example) · [Quick start](#quick-start) · [roblox-ts interop](#roblox-ts-interop) · [Docs](#docs)
+[Why gleam-luau](#why-gleam-luau) · [Example](#example) · [Quick start](#quick-start) · [roblox-ts interop](#roblox-ts-interop) · [Guides](#guides)
 
 </div>
 
 ## Why gleam-luau
 
-Luau's gradual type checker allows `any` and unchecked `nil`, and `roblox-ts` allows `as any`, `!`, exceptions, and non-exhaustive switches. Gleam omits those escape hatches: every `case` covers all variants, absent values use `Option`, and failures use `Result`.
+In Luau and roblox-ts, a switch that misses a case, a value you forgot could be `nil`, or an error nobody catches shows up as a bug while players are in the game. Luau's type checker lets `any` and unchecked `nil` through, and roblox-ts allows `as any`, `!`, exceptions and switches that skip cases. Gleam has none of these: every `case` must cover every variant, a value that may be missing is an `Option`, and a call that can fail returns a `Result`, so the compiler refuses the bug before you open Studio.
 
-An earlier project, [luau-rs](https://github.com/CheckPickerUpper/luau-rs), compiled Rust through WebAssembly into Luau, which forced struct reads into a linear byte buffer and Roblox `Instance` calls through a handle table. `gleam-luau` compiles Gleam straight to Luau tables, functions, native `buffer` for `BitArray`, and inline Roblox expressions (62.0 µs vs 61.8 µs handwritten on a 1,000-element list `map` in Lune 0.10.5).
+The generated Luau is ordinary tables and functions, with Roblox calls written inline, so it runs as fast as Luau written by hand: 62.0 µs against 61.8 µs for a 1,000-element list `map` in Lune 0.10.5.
+
+On top of Gleam's checks, the Roblox bindings add:
 
 - Yielding APIs (`task.wait`, `WaitForChild`) require a zero-cost `Yield` token from `task.spawn`, `task.defer`, `task.delay`, or a top-level script parameter, so pure functions and `Store` reducers fail type checking if they try to yield.
 - Roblox classes nest phantom types (`Instance(PVInstance(BasePart(Part(Exact))))`), so `BasePart` functions accept `Part` and `MeshPart`, while `instance.narrow` checks `IsA` at runtime and returns `Option`.
 - `Store(state)` commits each immutable update synchronously before returning or running post-commit effects and rejects re-entrant or yielding reducers at runtime.
+- Roblox functions that return an array, such as `instance.get_children`, hand back Roblox's own table as a frozen `Array`, without copying it into a list on every call.
+- Generated `require` calls wait for each `ModuleScript` to replicate, and after 10 seconds raise an error naming the missing path.
 
 ## Example
 
@@ -119,6 +123,8 @@ if (rank.Variant === "Gold") {
 }
 ```
 
+TypeScript checks on the variant's name and reads labelled fields by their label, so reordering `Bronze` and `Gold` in Gleam breaks nothing on the TypeScript side.
+
 Calling existing Luau or `roblox-ts` code from Gleam: bind the `ModuleScript` with a `roblox:` external.
 
 ```gleam
@@ -126,14 +132,19 @@ Calling existing Luau or `roblox-ts` code from Gleam: bind the `ModuleScript` wi
 pub fn item_name(slot: String) -> String
 ```
 
-## Docs
+## Guides
 
-- [Architecture](docs/architecture.md)
-- [Roblox foundations](docs/roblox-foundations.md)
-- [Development guide](docs/development.md)
-- [Examples](examples/)
-- [Contributing](CONTRIBUTING.md)
-- [Changelog](CHANGELOG.md)
+| I want to... | Guide |
+| --- | --- |
+| Build a Gleam project and sync it into Studio with Rojo | [Building a Roblox project](docs/development.md#building-a-roblox-project) |
+| Use Roblox classes, narrow an `Instance`, listen to events and yield | [Roblox foundations](docs/roblox-foundations.md) |
+| Call an existing Luau `ModuleScript` from Gleam | [Calling an existing ModuleScript](docs/development.md#calling-an-existing-modulescript) |
+| Call Gleam from roblox-ts | [Calling Gleam from roblox-ts](docs/development.md#calling-gleam-from-roblox-ts) |
+| See what the build checks in hand-written runtime Luau | [Runtime Luau checks](docs/development.md#what-the-build-checks-in-runtime-luau-files) |
+| Read working projects | [Examples](examples/) |
+| Understand how the compiler is built | [Architecture](docs/architecture.md) |
+| Build, test and contribute to this repository | [Contributing](CONTRIBUTING.md) |
+| See what changed between versions | [Changelog](CHANGELOG.md) |
 
 ## Versioning
 
