@@ -28,6 +28,8 @@ use crate::{
     luau::{module_model::MAX_SYNTAX_DEPTH, syntax::indent_lines},
 };
 
+mod discarded_bool_case;
+
 const HOIST_LOCAL_PREFIX: &str = "gleam_hoist_";
 
 pub(super) enum HoistingScope {
@@ -405,20 +407,7 @@ impl<'module> ModuleEmitter<'module, '_> {
         };
         let mut lines = Vec::with_capacity(statements.len());
         for statement in preceding {
-            let line = match statement_value(statement) {
-                StatementValue::Expression(expression) => {
-                    self.lower_discarded_expression(expression)?
-                }
-                StatementValue::Binding { name, value } => {
-                    self.lower_local_binding(BindingTarget::UserLocal(name), value)?
-                }
-                StatementValue::Destructuring(assignment)
-                | StatementValue::AssertPattern(assignment) => {
-                    self.lower_pattern_assignment(assignment, None)?
-                }
-                StatementValue::Assert(assertion) => self.lower_assert(assertion)?,
-            };
-            lines.push(line);
+            lines.push(self.lower_statement_for_effects(statement)?);
         }
         let last = match statement_value(last) {
             StatementValue::Expression(expression)
@@ -440,10 +429,30 @@ impl<'module> ModuleEmitter<'module, '_> {
         Ok(lines.join("\n"))
     }
 
+    pub(super) fn lower_statement_for_effects(
+        &mut self,
+        statement: &'module TypedStatement,
+    ) -> Result<String, CompileModuleError> {
+        match statement_value(statement) {
+            StatementValue::Expression(expression) => self.lower_discarded_expression(expression),
+            StatementValue::Binding { name, value } => {
+                self.lower_local_binding(BindingTarget::UserLocal(name), value)
+            }
+            StatementValue::Destructuring(assignment)
+            | StatementValue::AssertPattern(assignment) => {
+                self.lower_pattern_assignment(assignment, None)
+            }
+            StatementValue::Assert(assertion) => self.lower_assert(assertion),
+        }
+    }
+
     fn lower_discarded_expression(
         &mut self,
         expression: &'module TypedExpr,
     ) -> Result<String, CompileModuleError> {
+        if let Some(statement) = self.try_lower_discarded_bool_case(expression)? {
+            return Ok(statement);
+        }
         self.lower_with_scoped_hoisting(|emitter| {
             if let Some(statement) = emitter.try_lower_intrinsic_statement(expression)? {
                 return Ok(statement);
@@ -487,7 +496,6 @@ impl<'module> ModuleEmitter<'module, '_> {
                 Ok(render_binding_assignment(&binding, &outlined))
             }
             CaseLoweringForm::Inline => {
-                // Evaluate before declaring the target so the initializer still sees any shadowed local.
                 self.uses_case_result_local = true;
                 let assigned = self.lower_scoped_assign_to_local(CASE_RESULT_LOCAL, initializer)?;
                 let binding = self.allocate_binding(target);
