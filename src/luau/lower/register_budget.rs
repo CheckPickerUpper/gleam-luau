@@ -26,6 +26,7 @@ const ZERO_DEMAND: RegisterDemand = RegisterDemand {
 pub(super) struct InlineBoolClauses {
     pub(super) when_true_index: usize,
     pub(super) when_false_index: usize,
+    pub(super) checked_value: bool,
 }
 
 pub(super) fn inline_bool_case_subject<'module>(
@@ -77,10 +78,12 @@ pub(super) fn match_inline_bool_case<'module>(
         Some(NativeVariant::True) => InlineBoolClauses {
             when_true_index: branch_body.clause_index,
             when_false_index: fallback_body.clause_index,
+            checked_value: true,
         },
         Some(NativeVariant::False) => InlineBoolClauses {
             when_true_index: fallback_body.clause_index,
             when_false_index: branch_body.clause_index,
+            checked_value: false,
         },
         Some(NativeVariant::Nil) | None => return None,
     };

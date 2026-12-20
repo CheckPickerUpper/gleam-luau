@@ -1,6 +1,16 @@
-use gleam_core::ast::{AssignmentKind, CallArg, Statement, TypedExpr, TypedStatement};
+use gleam_core::ast::{AssignmentKind, CallArg, Statement, TypedArg, TypedExpr, TypedStatement};
 
-use crate::luau::syntax::indent_lines;
+use super::ModuleEmitter;
+use crate::{CompileModuleError, luau::syntax::indent_lines};
+
+mod function_uses;
+mod inline_helper;
+mod parameter_rebinding;
+mod parameter_reuse;
+mod while_loop;
+pub(super) use function_uses::ModuleFunctionUses;
+pub(super) use inline_helper::{lower_inline_tail_caller, select_inline_tail_helper};
+pub(super) use parameter_reuse::classify_direct_tail_parameters;
 
 #[derive(Clone, Copy)]
 pub(super) struct SelfTailTarget<'module> {
@@ -99,10 +109,69 @@ pub(super) enum PackedTailSource {
     Varargs,
 }
 
+#[derive(Clone, Copy)]
+pub(super) enum DirectTailParameters {
+    FreshEachIteration,
+    ReuseLoopSlots,
+}
+
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub(super) struct TailParameterSlot {
+    frame: usize,
+    position: usize,
+}
+
+impl TailParameterSlot {
+    pub(super) fn name(self) -> String {
+        tail_slot_name(self.position)
+    }
+
+    pub(super) const fn is_in_frame(self, frame: usize) -> bool {
+        self.frame == frame
+    }
+
+    pub(super) const fn is_at_position(self, position: usize) -> bool {
+        self.position == position
+    }
+}
+
+fn tail_slot_name(position: usize) -> String {
+    format!("gleam_next_{position}")
+}
+
+fn render_tail_slot_names(slots: impl IntoIterator<Item = TailParameterSlot>) -> String {
+    slots
+        .into_iter()
+        .map(TailParameterSlot::name)
+        .collect::<Vec<_>>()
+        .join(", ")
+}
+
+fn reusable_tail_slots(frame: usize, arity: usize) -> Vec<TailParameterSlot> {
+    (0..arity)
+        .map(|position| TailParameterSlot { frame, position })
+        .collect()
+}
+
+fn bind_reusable_parameters(
+    emitter: &mut ModuleEmitter<'_, '_>,
+    arguments: &[TypedArg],
+    slots: &[TailParameterSlot],
+) {
+    for (argument, &slot) in arguments.iter().zip(slots) {
+        if let Some(name) = argument.get_variable_name() {
+            emitter.bind_tail_parameter(name, slot);
+        }
+    }
+}
+
 enum SelfTailLoopStorage {
     ZeroArity,
-    Direct {
+    FreshParameters {
         argument_slots: String,
+    },
+    ReusableParameters {
+        slots: Vec<TailParameterSlot>,
     },
     PackedTable {
         next_var: String,
@@ -118,22 +187,37 @@ pub(in crate::luau) struct SelfTailLoop<'module> {
 }
 
 impl<'module> SelfTailLoop<'module> {
-    pub(super) fn new_direct(target: &'module str, arity: usize) -> Self {
-        if arity == 0 {
+    pub(super) fn new_direct(
+        emitter: &mut ModuleEmitter<'module, '_>,
+        target: &'module str,
+        arguments: &[TypedArg],
+        parameter_lifetime: DirectTailParameters,
+    ) -> Self {
+        if arguments.is_empty() {
             return Self {
                 target,
                 storage: SelfTailLoopStorage::ZeroArity,
                 used: false,
             };
         }
+        let storage = match parameter_lifetime {
+            DirectTailParameters::FreshEachIteration => {
+                emitter.bind_direct_parameters(arguments);
+                let argument_slots = (0..arguments.len())
+                    .map(tail_slot_name)
+                    .collect::<Vec<_>>()
+                    .join(", ");
+                SelfTailLoopStorage::FreshParameters { argument_slots }
+            }
+            DirectTailParameters::ReuseLoopSlots => {
+                let slots = reusable_tail_slots(emitter.current_scope_id, arguments.len());
+                bind_reusable_parameters(emitter, arguments, &slots);
+                SelfTailLoopStorage::ReusableParameters { slots }
+            }
+        };
         Self {
             target,
-            storage: SelfTailLoopStorage::Direct {
-                argument_slots: (0..arity)
-                    .map(|index| format!("gleam_next_{index}"))
-                    .collect::<Vec<_>>()
-                    .join(", "),
-            },
+            storage,
             used: false,
         }
     }
@@ -161,34 +245,58 @@ impl<'module> SelfTailLoop<'module> {
         self.target
     }
 
-    pub(super) fn repeat(&mut self, arguments: &str) -> String {
-        self.used = true;
+    pub(super) fn reusable_parameter_header(&self) -> Option<String> {
         match &self.storage {
-            SelfTailLoopStorage::ZeroArity => "continue".to_owned(),
-            SelfTailLoopStorage::Direct { argument_slots } => {
-                // Luau evaluates the right-hand side before overwriting any loop slot.
-                format!("{argument_slots} = {arguments}\ncontinue")
+            SelfTailLoopStorage::ReusableParameters { slots } => {
+                Some(render_tail_slot_names(slots.iter().copied()))
+            }
+            SelfTailLoopStorage::ZeroArity
+            | SelfTailLoopStorage::FreshParameters { .. }
+            | SelfTailLoopStorage::PackedTable { .. } => None,
+        }
+    }
+
+    pub(super) fn lower_repeat(
+        &mut self,
+        emitter: &mut ModuleEmitter<'module, '_>,
+        arguments: &'module [CallArg<TypedExpr>],
+    ) -> Result<String, CompileModuleError> {
+        let statement = match &self.storage {
+            SelfTailLoopStorage::ZeroArity => {
+                drop(emitter.lower_call_arguments(arguments)?);
+                "continue".to_owned()
+            }
+            SelfTailLoopStorage::FreshParameters { argument_slots } => {
+                let values = emitter.lower_call_arguments(arguments)?;
+                format!("{argument_slots} = {values}\ncontinue")
+            }
+            SelfTailLoopStorage::ReusableParameters { slots } => {
+                match lower_reusable_parameter_update(emitter, slots, arguments)? {
+                    Some(assignment) => format!("{assignment}\ncontinue"),
+                    None => "continue".to_owned(),
+                }
             }
             SelfTailLoopStorage::PackedTable { next_var, .. } => {
-                // Each call packs a fresh table so escaping closures keep earlier iterations.
-                format!("{next_var} = {{ {arguments} }}\ncontinue")
+                let values = emitter.lower_call_arguments(arguments)?;
+                format!("{next_var} = {{ {values} }}\ncontinue")
             }
-        }
+        };
+        self.used = true;
+        Ok(statement)
     }
 
     pub(super) fn finish(self, parameters: &str, body: String) -> String {
         match self.storage {
-            SelfTailLoopStorage::ZeroArity => {
+            SelfTailLoopStorage::ZeroArity | SelfTailLoopStorage::ReusableParameters { .. } => {
                 if !self.used {
                     return body;
                 }
                 format!("while true do\n{}\nend", indent_lines(&body))
             }
-            SelfTailLoopStorage::Direct { argument_slots } => {
+            SelfTailLoopStorage::FreshParameters { argument_slots } => {
                 if !self.used {
                     return body;
                 }
-                // Each iteration gets fresh locals so escaping closures keep the values they captured.
                 let iteration =
                     indent_lines(&format!("local {parameters} = {argument_slots}\n{body}"));
                 format!("local {argument_slots} = {parameters}\nwhile true do\n{iteration}\nend")
@@ -210,4 +318,39 @@ impl<'module> SelfTailLoop<'module> {
             }
         }
     }
+}
+
+struct TailParameterUpdate<'module> {
+    destination: TailParameterSlot,
+    value: &'module TypedExpr,
+}
+
+fn lower_reusable_parameter_update<'module>(
+    emitter: &mut ModuleEmitter<'module, '_>,
+    slots: &[TailParameterSlot],
+    arguments: &'module [CallArg<TypedExpr>],
+) -> Result<Option<String>, CompileModuleError> {
+    if slots.len() != arguments.len() {
+        let values = emitter.lower_call_arguments(arguments)?;
+        let destinations = render_tail_slot_names(slots.iter().copied());
+        return Ok(Some(format!("{destinations} = {values}")));
+    }
+
+    let mut updates = Vec::new();
+    for (slot, argument) in slots.iter().zip(arguments) {
+        if emitter.resolve_tail_parameter(&argument.value) == Some(*slot) {
+            continue;
+        }
+        updates.push(TailParameterUpdate {
+            destination: *slot,
+            value: &argument.value,
+        });
+    }
+    if updates.is_empty() {
+        return Ok(None);
+    }
+
+    let values = emitter.lower_expression_list(updates.iter().map(|update| update.value))?;
+    let destinations = render_tail_slot_names(updates.iter().map(|update| update.destination));
+    Ok(Some(format!("{destinations} = {values}")))
 }

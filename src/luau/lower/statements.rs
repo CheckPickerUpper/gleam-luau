@@ -653,8 +653,7 @@ impl<'module> ModuleEmitter<'module, '_> {
                 if function == tail_loop.target() =>
             {
                 return self.lower_with_scoped_hoisting(|emitter| {
-                    let arguments = emitter.lower_call_arguments(arguments)?;
-                    Ok(tail_loop.repeat(&arguments))
+                    tail_loop.lower_repeat(emitter, arguments)
                 });
             }
             (

@@ -14,7 +14,7 @@ mod tail_loop;
 mod type_shape;
 
 use std::{
-    cell::RefCell,
+    cell::{OnceCell, RefCell},
     collections::{BTreeMap, BTreeSet, HashSet},
 };
 
@@ -30,7 +30,9 @@ use frame_bindings::{CaptureFrame, FrameBindings, LocalsTableState};
 use register_budget::FrameRegisterBudget;
 use statements::{HoistingScope, ValueDestination};
 use tail_loop::{
-    PackedTailSource, SelfTailLoop, SelfTailTarget, statements_contain_self_tail_call,
+    DirectTailParameters, ModuleFunctionUses, PackedTailSource, SelfTailLoop, SelfTailTarget,
+    classify_direct_tail_parameters, lower_inline_tail_caller, select_inline_tail_helper,
+    statements_contain_self_tail_call,
 };
 
 use super::{
@@ -127,8 +129,9 @@ pub(super) fn emit_module<'module>(
     require_style: LuauRequireStyle,
 ) -> Result<EmittedModule<'module>, CompileModuleError> {
     let module = source.module;
+    let uses = OnceCell::new();
     let members = checked_members(&module.ast.definitions)
-        .map(|member| lower_member(source, require_style, member))
+        .map(|member| lower_member_with_uses(source, require_style, member, &uses))
         .collect::<Result<Vec<_>, _>>()?;
     let constructors = collect_exported_constructors(module, ExportedTypeSelection::AllPublic);
     let import_locals = source.import_locals.borrow();
@@ -147,6 +150,15 @@ pub(super) fn lower_member<'module>(
     source: &ModuleSource<'module>,
     require_style: LuauRequireStyle,
     member: CheckedMember<'module>,
+) -> Result<LuauMember<'module>, CompileModuleError> {
+    lower_member_with_uses(source, require_style, member, &OnceCell::new())
+}
+
+fn lower_member_with_uses<'module>(
+    source: &ModuleSource<'module>,
+    require_style: LuauRequireStyle,
+    member: CheckedMember<'module>,
+    uses: &OnceCell<ModuleFunctionUses<'module>>,
 ) -> Result<LuauMember<'module>, CompileModuleError> {
     let name = checked_member_name(member).ok_or_else(|| {
         CompileModuleError::cannot_emit(
@@ -182,18 +194,8 @@ pub(super) fn lower_member<'module>(
     let (publicity, body) = match member {
         CheckedMember::Function(function) => {
             let parameter_form = lower_function_parameter_form(&function.arguments);
-            let mut parameters = function_parameter_header(&parameter_form).to_owned();
-            if is_stdlib_string_inspect(module_function_target(source.module, name)) {
-                if !parameters.is_empty() {
-                    parameters.push_str(", ");
-                }
-                parameters.push_str("gleam_shape");
-            }
-            let body = emitter.lower_function_body(function, name, &parameter_form)?;
-            (
-                function.publicity,
-                LuauMemberBody::Function { parameters, body },
-            )
+            let body = emitter.lower_function_body(function, name, &parameter_form, uses)?;
+            (function.publicity, body)
         }
         CheckedMember::Constant { definition, order } => {
             let value = emitter.lower_constant(&definition.value)?;
@@ -236,13 +238,20 @@ impl<'module> ModuleEmitter<'module, '_> {
         function: &'module TypedFunction,
         name: &'module str,
         parameter_form: &FunctionParameterForm,
-    ) -> Result<LuauFunctionBody<'module>, CompileModuleError> {
+        uses: &OnceCell<ModuleFunctionUses<'module>>,
+    ) -> Result<LuauMemberBody<'module>, CompileModuleError> {
+        let mut parameters = function_parameter_header(parameter_form).to_owned();
         if is_stdlib_string_inspect(module_function_target(self.source.module, name)) {
-            return Ok(self.lower_stdlib_runtime_export(StdlibRuntimeModule::Runtime, "inspect"));
+            if !parameters.is_empty() {
+                parameters.push_str(", ");
+            }
+            parameters.push_str("gleam_shape");
+            let body = self.lower_stdlib_runtime_export(StdlibRuntimeModule::Runtime, "inspect");
+            return Ok(LuauMemberBody::Function { parameters, body });
         }
         match (&function.external_javascript, &function.external_erlang) {
             (Some((module, export, span)), _) => {
-                return self.lower_external_module_export(
+                let body = self.lower_external_module_export(
                     function,
                     parameter_form,
                     ExternalBinding {
@@ -250,7 +259,8 @@ impl<'module> ModuleEmitter<'module, '_> {
                         export_name: export,
                         span: *span,
                     },
-                );
+                )?;
+                return Ok(LuauMemberBody::Function { parameters, body });
             }
             (None, Some((module, export, span))) if lacks_gleam_body(function) => {
                 return Err(self.refuse(
@@ -263,41 +273,31 @@ impl<'module> ModuleEmitter<'module, '_> {
             }
             (None, Some(_) | None) => {}
         }
-        let parameters = function_parameter_header(parameter_form);
-        let self_tail = classify_self_tail_presence(
-            SelfTailTarget {
-                module_name: self.source.module.name.as_str(),
-                function_name: name,
-            },
-            function.body.as_slice(),
-        );
-        let plan =
-            select_function_calling_plan(function.arguments.len(), parameter_form, self_tail);
+        let target = SelfTailTarget {
+            module_name: self.source.module.name.as_str(),
+            function_name: name,
+        };
+        let plan = select_function_calling_plan(function, parameter_form, target);
         let initial_locals = initial_locals_for_plan(plan, function.arguments.len());
         let statements = self.lower_function_scope(initial_locals, |emitter| match plan {
             FunctionCallingPlan::DirectParameters => {
                 emitter.bind_direct_parameters(&function.arguments);
+                if let Some(inline) = select_inline_tail_helper(emitter.source, function, uses) {
+                    return lower_inline_tail_caller(emitter, &inline);
+                }
                 emitter.lower_statements(
                     function.body.as_slice(),
                     function.location,
                     ValueDestination::Return,
                 )
             }
-            FunctionCallingPlan::DirectParametersWithDirectTailLoop => {
-                emitter.bind_direct_parameters(&function.arguments);
-                let mut tail_loop = SelfTailLoop::new_direct(name, function.arguments.len());
-                let statements = emitter.lower_statements(
-                    function.body.as_slice(),
-                    function.location,
-                    ValueDestination::ReturnOrRepeat(&mut tail_loop),
-                )?;
-                let statements = emitter.prepend_pending_locals_table(statements);
-                Ok(tail_loop.finish(parameters, statements))
+            FunctionCallingPlan::DirectParametersWithDirectTailLoop(parameter_lifetime) => {
+                emitter.lower_direct_tail_body(function, name, &mut parameters, parameter_lifetime)
             }
             FunctionCallingPlan::DirectParametersWithPackedTailLoop => emitter
                 .lower_packed_tail_body(PackedTailBody {
                     name,
-                    parameters,
+                    parameters: &parameters,
                     function,
                     source: PackedTailSource::DirectParameters,
                 }),
@@ -313,16 +313,41 @@ impl<'module> ModuleEmitter<'module, '_> {
             FunctionCallingPlan::VarargParametersWithPackedTailLoop => emitter
                 .lower_packed_tail_body(PackedTailBody {
                     name,
-                    parameters,
+                    parameters: &parameters,
                     function,
                     source: PackedTailSource::Varargs,
                 }),
         })?;
-        Ok(LuauFunctionBody::Statements {
+        let body = LuauFunctionBody::Statements {
             body: statements,
             chunk_constants: std::mem::take(&mut self.chunk_constants),
             outlined_functions: std::mem::take(&mut self.outlined_functions),
-        })
+        };
+        Ok(LuauMemberBody::Function { parameters, body })
+    }
+
+    fn lower_direct_tail_body(
+        &mut self,
+        function: &'module TypedFunction,
+        name: &'module str,
+        parameters: &mut String,
+        parameter_lifetime: DirectTailParameters,
+    ) -> Result<String, CompileModuleError> {
+        let mut tail_loop =
+            SelfTailLoop::new_direct(self, name, &function.arguments, parameter_lifetime);
+        if let Some(header) = tail_loop.reusable_parameter_header() {
+            *parameters = header;
+        }
+        if let Some(body) = tail_loop.try_lower_native_body(self, function)? {
+            return Ok(self.prepend_pending_locals_table(body));
+        }
+        let statements = self.lower_statements(
+            function.body.as_slice(),
+            function.location,
+            ValueDestination::ReturnOrRepeat(&mut tail_loop),
+        )?;
+        let statements = self.prepend_pending_locals_table(statements);
+        Ok(tail_loop.finish(parameters, statements))
     }
 
     fn lower_packed_tail_body(
@@ -465,17 +490,17 @@ impl<'module> ModuleEmitter<'module, '_> {
 }
 
 #[derive(Clone, Copy)]
-enum SelfTailPresence {
-    Present,
+enum SelfTailPresence<'module> {
+    Present(SelfTailTarget<'module>),
     Absent,
 }
 
-fn classify_self_tail_presence(
-    target: SelfTailTarget<'_>,
+fn classify_self_tail_presence<'module>(
+    target: SelfTailTarget<'module>,
     statements: &[gleam_core::ast::TypedStatement],
-) -> SelfTailPresence {
+) -> SelfTailPresence<'module> {
     if statements_contain_self_tail_call(target, statements) {
-        return SelfTailPresence::Present;
+        return SelfTailPresence::Present(target);
     }
     SelfTailPresence::Absent
 }
@@ -483,7 +508,7 @@ fn classify_self_tail_presence(
 #[derive(Clone, Copy)]
 enum FunctionCallingPlan {
     DirectParameters,
-    DirectParametersWithDirectTailLoop,
+    DirectParametersWithDirectTailLoop(DirectTailParameters),
     DirectParametersWithPackedTailLoop,
     VarargParameters,
     VarargParametersWithPackedTailLoop,
@@ -492,29 +517,37 @@ enum FunctionCallingPlan {
 const fn initial_locals_for_plan(plan: FunctionCallingPlan, arity: usize) -> usize {
     match plan {
         FunctionCallingPlan::DirectParameters => arity,
-        FunctionCallingPlan::DirectParametersWithDirectTailLoop => arity.saturating_mul(3),
+        FunctionCallingPlan::DirectParametersWithDirectTailLoop(parameter_lifetime) => {
+            match parameter_lifetime {
+                DirectTailParameters::FreshEachIteration => arity.saturating_mul(3),
+                DirectTailParameters::ReuseLoopSlots => arity,
+            }
+        }
         FunctionCallingPlan::DirectParametersWithPackedTailLoop => arity.saturating_add(2),
         FunctionCallingPlan::VarargParameters => 1,
         FunctionCallingPlan::VarargParametersWithPackedTailLoop => 2,
     }
 }
 
-const fn select_function_calling_plan(
-    arity: usize,
+fn select_function_calling_plan(
+    function: &TypedFunction,
     parameter_form: &FunctionParameterForm,
-    self_tail: SelfTailPresence,
+    target: SelfTailTarget<'_>,
 ) -> FunctionCallingPlan {
+    let self_tail = classify_self_tail_presence(target, function.body.as_slice());
     match (parameter_form, self_tail) {
-        (FunctionParameterForm::Direct { .. }, SelfTailPresence::Present) => {
-            if arity <= MAX_DIRECT_TAIL_LOOP_ARITY {
-                return FunctionCallingPlan::DirectParametersWithDirectTailLoop;
+        (FunctionParameterForm::Direct { .. }, SelfTailPresence::Present(target)) => {
+            if function.arguments.len() <= MAX_DIRECT_TAIL_LOOP_ARITY {
+                return FunctionCallingPlan::DirectParametersWithDirectTailLoop(
+                    classify_direct_tail_parameters(target, function),
+                );
             }
             FunctionCallingPlan::DirectParametersWithPackedTailLoop
         }
         (FunctionParameterForm::Direct { .. }, SelfTailPresence::Absent) => {
             FunctionCallingPlan::DirectParameters
         }
-        (FunctionParameterForm::Varargs, SelfTailPresence::Present) => {
+        (FunctionParameterForm::Varargs, SelfTailPresence::Present(_)) => {
             FunctionCallingPlan::VarargParametersWithPackedTailLoop
         }
         (FunctionParameterForm::Varargs, SelfTailPresence::Absent) => {
@@ -554,8 +587,6 @@ fn lower_function_parameter_form(arguments: &[TypedArg]) -> FunctionParameterFor
     FunctionParameterForm::Direct { header, names }
 }
 
-/// The compile refusal for a `roblox:` path the require-path reader or resolver refused. A path
-/// with no `./`, `../` or `@` start keeps its own refusal, which names the binding's path.
 fn roblox_module_path_refusal(cause: RequirePathRefusal) -> LuauRefusal {
     match cause {
         RequirePathRefusal::NoPathPrefix { path } => LuauRefusal::InvalidRobloxModulePath { path },

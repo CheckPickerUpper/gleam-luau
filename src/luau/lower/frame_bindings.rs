@@ -1,7 +1,13 @@
-use std::collections::{BTreeMap, BTreeSet, btree_map::Entry};
+use std::{
+    borrow::Cow,
+    collections::{BTreeMap, BTreeSet, btree_map::Entry},
+};
 
 use ecow::EcoString;
-use gleam_core::ast::TypedArg;
+use gleam_core::{
+    ast::{TypedArg, TypedExpr},
+    type_::{ValueConstructorVariant, error::VariableDeclaration},
+};
 
 use super::{
     ModuleEmitter,
@@ -9,6 +15,7 @@ use super::{
         BudgetSnapshot, FrameRegisterBudget, SAFE_LOCAL_CEILING, SAFE_REGISTER_CEILING,
     },
     statements::HoistingScope,
+    tail_loop::TailParameterSlot,
 };
 use crate::{
     CompileModuleError,
@@ -26,8 +33,21 @@ const MAX_DIRECT_CAPTURE_PARAMS: usize = 80;
 
 #[derive(Clone)]
 struct BindingEntry {
-    expr: String,
+    value: BindingValue,
     outline_generation: usize,
+}
+
+#[derive(Clone)]
+enum BindingValue {
+    Expression(String),
+    TailParameter(TailParameterSlot),
+}
+
+fn binding_expression(value: &BindingValue) -> Cow<'_, str> {
+    match value {
+        BindingValue::Expression(expression) => Cow::Borrowed(expression),
+        BindingValue::TailParameter(slot) => Cow::Owned(slot.name()),
+    }
 }
 
 #[derive(Clone)]
@@ -141,7 +161,10 @@ fn count_outer_roots(bindings: &FrameBindings, frames: &[CaptureFrame]) -> usize
         .values()
         .chain(bindings.case_bindings.values())
     {
-        let mut root = expression_root(&entry.expr);
+        let mut root = match &entry.value {
+            BindingValue::Expression(expression) => Cow::Borrowed(expression_root(expression)),
+            BindingValue::TailParameter(slot) => Cow::Owned(slot.name()),
+        };
         for frame in frames {
             if frame.generation <= entry.outline_generation {
                 continue;
@@ -149,7 +172,7 @@ fn count_outer_roots(bindings: &FrameBindings, frames: &[CaptureFrame]) -> usize
             match &frame.packing {
                 CapturePacking::DirectParams => {}
                 CapturePacking::EnvTable { param_name } => {
-                    root = param_name.as_str();
+                    root = Cow::Borrowed(param_name.as_str());
                 }
             }
         }
@@ -273,7 +296,10 @@ impl ModuleEmitter<'_, '_> {
                 self.bindings.local_bindings.insert(
                     EcoString::from(name),
                     BindingEntry {
-                        expr: format!("{table_name}[{}]", index.saturating_add(1)),
+                        value: BindingValue::Expression(format!(
+                            "{table_name}[{}]",
+                            index.saturating_add(1),
+                        )),
                         outline_generation,
                     },
                 );
@@ -288,20 +314,64 @@ impl ModuleEmitter<'_, '_> {
     }
 
     pub(super) fn bind_direct_user_local(&mut self, name: &str) {
+        self.bind_user_local(name, BindingValue::Expression(local_name(name)));
+    }
+
+    pub(super) fn bind_tail_parameter(&mut self, name: &str, slot: TailParameterSlot) {
+        self.bind_user_local(name, BindingValue::TailParameter(slot));
+    }
+
+    fn bind_user_local(&mut self, name: &str, value: BindingValue) {
         self.bindings.local_bindings.insert(
             EcoString::from(name),
             BindingEntry {
-                expr: local_name(name),
+                value,
                 outline_generation: self.outline_generation,
             },
         );
+    }
+
+    pub(super) fn resolve_tail_parameter(
+        &self,
+        expression: &TypedExpr,
+    ) -> Option<TailParameterSlot> {
+        let TypedExpr::Var {
+            constructor, name, ..
+        } = expression
+        else {
+            return None;
+        };
+        let ValueConstructorVariant::LocalVariable { origin, .. } = &constructor.variant else {
+            return None;
+        };
+        let VariableDeclaration::FunctionParameter { index, .. } = &origin.declaration else {
+            return None;
+        };
+        let slot = self.resolve_tail_parameter_shadow(name)?;
+        if slot.is_at_position(*index) {
+            return Some(slot);
+        }
+        None
+    }
+
+    pub(super) fn resolve_tail_parameter_shadow(&self, name: &str) -> Option<TailParameterSlot> {
+        let binding = self.bindings.local_bindings.get(name)?;
+        match &binding.value {
+            BindingValue::TailParameter(slot)
+                if binding.outline_generation == self.outline_generation
+                    && slot.is_in_frame(self.current_scope_id) =>
+            {
+                Some(*slot)
+            }
+            BindingValue::TailParameter(_) | BindingValue::Expression(_) => None,
+        }
     }
 
     pub(super) fn bind_direct_case_var(&mut self, id: usize) {
         self.bindings.case_bindings.insert(
             id,
             BindingEntry {
-                expr: case_local_name(id),
+                value: BindingValue::Expression(case_local_name(id)),
                 outline_generation: self.outline_generation,
             },
         );
@@ -309,13 +379,7 @@ impl ModuleEmitter<'_, '_> {
 
     pub(super) fn allocate_direct_user_local(&mut self, name: &str) -> String {
         let luau_name = local_name(name);
-        self.bindings.local_bindings.insert(
-            EcoString::from(name),
-            BindingEntry {
-                expr: luau_name.clone(),
-                outline_generation: self.outline_generation,
-            },
-        );
+        self.bind_user_local(name, BindingValue::Expression(luau_name.clone()));
         self.register_budget.reserve_locals(1);
         luau_name
     }
@@ -326,13 +390,7 @@ impl ModuleEmitter<'_, '_> {
             let name = match target {
                 BindingTarget::UserLocal(name) => {
                     let luau_name = local_name(name);
-                    self.bindings.local_bindings.insert(
-                        EcoString::from(name),
-                        BindingEntry {
-                            expr: luau_name.clone(),
-                            outline_generation,
-                        },
-                    );
+                    self.bind_user_local(name, BindingValue::Expression(luau_name.clone()));
                     luau_name
                 }
                 BindingTarget::CaseVariable(id) => {
@@ -340,7 +398,7 @@ impl ModuleEmitter<'_, '_> {
                     self.bindings.case_bindings.insert(
                         id,
                         BindingEntry {
-                            expr: luau_name.clone(),
+                            value: BindingValue::Expression(luau_name.clone()),
                             outline_generation,
                         },
                     );
@@ -359,7 +417,7 @@ impl ModuleEmitter<'_, '_> {
     ) -> AllocatedBinding {
         let slot = self.allocate_locals_slot();
         let entry = BindingEntry {
-            expr: slot.clone(),
+            value: BindingValue::Expression(slot.clone()),
             outline_generation: self.outline_generation,
         };
         match target {
@@ -375,11 +433,11 @@ impl ModuleEmitter<'_, '_> {
         AllocatedBinding::SpilledSlot(slot)
     }
 
-    pub(super) fn capture_expression(&self, expr: &str, expr_generation: usize) -> String {
+    fn capture_expression(&self, expression: Cow<'_, str>, expression_generation: usize) -> String {
         let mut frames = self.capture_frames.borrow_mut();
-        let mut current = expr.to_owned();
+        let mut current = expression.into_owned();
         for frame in &mut *frames {
-            if frame.generation <= expr_generation {
+            if frame.generation <= expression_generation {
                 continue;
             }
             let root = expression_root(&current).to_owned();
@@ -397,15 +455,19 @@ impl ModuleEmitter<'_, '_> {
 
     pub(in crate::luau) fn lookup_local(&self, name: &str) -> String {
         match self.bindings.local_bindings.get(name) {
-            Some(entry) => self.capture_expression(&entry.expr, entry.outline_generation),
-            None => self.capture_expression(&local_name(name), 0),
+            Some(entry) => {
+                self.capture_expression(binding_expression(&entry.value), entry.outline_generation)
+            }
+            None => self.capture_expression(Cow::Owned(local_name(name)), 0),
         }
     }
 
     pub(super) fn lookup_case_var(&self, id: usize) -> String {
         match self.bindings.case_bindings.get(&id) {
-            Some(entry) => self.capture_expression(&entry.expr, entry.outline_generation),
-            None => self.capture_expression(&case_local_name(id), 0),
+            Some(entry) => {
+                self.capture_expression(binding_expression(&entry.value), entry.outline_generation)
+            }
+            None => self.capture_expression(Cow::Owned(case_local_name(id)), 0),
         }
     }
 
