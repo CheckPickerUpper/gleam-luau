@@ -6,6 +6,7 @@ pub(in crate::luau) mod expression;
 pub(in crate::luau) mod expression_order;
 mod frame_bindings;
 mod guard;
+pub(super) mod member_reachability;
 mod normalize_case;
 pub(in crate::luau) mod register_budget;
 pub(in crate::luau) mod statements;

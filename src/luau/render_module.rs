@@ -3,6 +3,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use crate::CompileModuleError;
 
 use super::{
+    lower::member_reachability::reachable_module_members,
     module_model::{
         CHUNK_CONSTANTS, EmittedModule, ExportedConstructor, IMPORTS_TABLE, LuauFunctionBody,
         LuauMember, LuauMemberBody, MEMBERS_TABLE, MemberBindingStrategy, MemberReference,
@@ -46,10 +47,18 @@ pub(super) fn render_module<'module>(
     require_style: LuauRequireStyle,
 ) -> Result<EmittedModule<'module>, CompileModuleError> {
     refuse_folder_file_module_name(module_name)?;
-    let references = members
+    let mut references = members
         .iter()
         .flat_map(|member| member.references.iter().copied())
-        .collect();
+        .filter(|reference| reference.module != module_name)
+        .collect::<BTreeSet<_>>();
+    let members = reachable_module_members(module_name, members);
+    references.extend(
+        members
+            .iter()
+            .flat_map(|member| member.references.iter().copied())
+            .filter(|reference| reference.module == module_name),
+    );
     let stdlib_runtimes = members
         .iter()
         .flat_map(|member| member.stdlib_runtimes.iter().copied())
@@ -88,7 +97,7 @@ pub(super) fn render_module<'module>(
             ));
         }
     }
-    render_member_initializers(members, member_binding, &mut source);
+    render_member_initializers(&members, member_binding, &mut source);
 
     source.push_str("return {\n");
     for member in members {
@@ -117,14 +126,6 @@ pub(super) fn render_module<'module>(
     })
 }
 
-/// Refuses a module whose last segment is a folder file stem, such as `x/init`: its file
-/// would be its folder's own, so it would stand for the module `x` instead. Every module that
-/// gets a Luau file is rendered here, from the project or a dependency, so none gets past. A
-/// dependency module that exports only types is never rendered and gets no file.
-///
-/// # Errors
-///
-/// Returns [`CompileModuleError::ModuleNamedFolderFile`] naming the module and the stem.
 fn refuse_folder_file_module_name(module_name: &str) -> Result<(), CompileModuleError> {
     let last_segment = match module_name.rsplit_once('/') {
         Some((_, last_segment)) => last_segment,
@@ -140,7 +141,7 @@ fn refuse_folder_file_module_name(module_name: &str) -> Result<(), CompileModule
 }
 
 fn render_member_initializers(
-    members: &[LuauMember<'_>],
+    members: &[&LuauMember<'_>],
     member_binding: MemberBindingStrategy,
     source: &mut String,
 ) {
@@ -196,7 +197,6 @@ fn render_member_initializers(
         }
     }
 
-    // Gleam orders constants by dependency. Function values are ready for constant initializers.
     constants.sort_unstable_by_key(|(order, _, _)| *order);
     for (_, slot, initializer) in constants {
         render_initializer(
