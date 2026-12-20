@@ -1,0 +1,34 @@
+{
+  "name": "GleamMigration",
+  "tree": {
+    "$className": "DataModel",
+    "ReplicatedStorage": {
+      "$className": "ReplicatedStorage",
+      "Original": {
+        "$path": "original"
+      },
+      "Candidate": {
+        "$path": "build/converted/luau"
+      },
+      "Workload": { "$path": "workload.luau" },
+      "Round": {
+        "$className": "RemoteEvent"
+      }
+    },
+    "ServerScriptService": {
+      "$className": "ServerScriptService",
+      "Score": {
+        "$path": "score.server.luau"
+      }
+    },
+    "StarterPlayer": {
+      "$className": "StarterPlayer",
+      "StarterPlayerScripts": {
+        "$className": "StarterPlayerScripts",
+        "Play": {
+          "$path": "play.client.luau"
+        }
+      }
+    }
+  }
+}
