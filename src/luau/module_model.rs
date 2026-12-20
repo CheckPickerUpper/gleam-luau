@@ -13,8 +13,10 @@ use gleam_core::{
 use src_span::SrcSpan;
 
 use super::{
-    roblox_intrinsic::RobloxIntrinsicIndex, shared_runtime::RuntimeFunction,
-    stdlib_runtime::StdlibRuntimeModule, syntax::quote_string,
+    roblox_intrinsic::{IntrinsicDeclaration, RobloxIntrinsicIndex, emits_intrinsic_member},
+    shared_runtime::RuntimeFunction,
+    stdlib_runtime::StdlibRuntimeModule,
+    syntax::quote_string,
 };
 use crate::{
     NativeRequire,
@@ -35,6 +37,12 @@ pub(super) const MAX_DIRECT_FUNCTION_PARAMS: usize = 120;
 pub(super) const MAX_DIRECT_TAIL_LOOP_ARITY: usize = 40;
 pub(super) const MAX_DIRECT_CALL_ARGS: usize = 120;
 pub(super) const MAX_INLINE_EXPR_DEPTH: usize = 32;
+
+#[doc = "Whether lowering can bind this many Luau parameters without spilling them."]
+#[must_use]
+pub const fn supports_direct_function_arity(parameter_count: usize) -> bool {
+    parameter_count <= MAX_DIRECT_FUNCTION_PARAMS
+}
 
 #[derive(Clone)]
 pub(super) struct ExportedConstructor<'module> {
@@ -231,6 +239,19 @@ pub(super) fn checked_members(
     definitions
         .functions
         .iter()
+        .filter(|function| {
+            function
+                .external_javascript
+                .as_ref()
+                .is_none_or(|(specifier, target, _)| {
+                    emits_intrinsic_member(IntrinsicDeclaration {
+                        specifier: specifier.as_str(),
+                        target: target.as_str(),
+                        arity: function.arguments.len(),
+                        return_type: function.return_type.as_ref(),
+                    })
+                })
+        })
         .map(CheckedMember::Function)
         .chain(
             definitions

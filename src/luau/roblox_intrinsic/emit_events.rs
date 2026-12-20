@@ -1,6 +1,6 @@
 use super::{
     lower::{
-        AssignmentTarget, CallSite, EmitPosition, ReceiverCall, render_assignment,
+        AssignmentSlot, AssignmentTarget, CallSite, EmitPosition, ReceiverCall, render_assignment,
         render_member_suffix, render_receiver, render_receiver_call_statement,
     },
     marshal::{
@@ -86,7 +86,7 @@ fn render_receiver_callback_action(
         ReceiverCallbackAction::PropertyAssign { member_suffix } => render_assignment(
             AssignmentTarget {
                 receiver,
-                member_suffix,
+                slot: AssignmentSlot::MemberSuffix(member_suffix),
                 value: callback_value,
             },
             position,

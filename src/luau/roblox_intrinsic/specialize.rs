@@ -17,12 +17,12 @@ use super::{
     },
     runtime::RobloxRuntimeHelper,
     spec::{
-        EventWaitReturn, IndexedIntrinsic, IntrinsicStatementForm, MethodReturn, PropertyIntrinsic,
-        RobloxIntrinsic, YieldPosition, statement_form, yield_position,
+        EventWaitReturn, IndexedIntrinsic, IntrinsicLowering, IntrinsicStatementForm, MethodReturn,
+        PropertyIntrinsic, RobloxIntrinsic, YieldPosition, statement_form, yield_position,
     },
 };
 use crate::{
-    CompileModuleError,
+    CompileModuleError, LuauRefusal,
     luau::{
         lower::ModuleEmitter,
         module_model::{FunctionParameterForm, MAX_DIRECT_FUNCTION_PARAMS},
@@ -219,6 +219,7 @@ fn intrinsic_marshalling_plan(
         | RobloxIntrinsic::Narrowing(_)
         | RobloxIntrinsic::Cell(_)
         | RobloxIntrinsic::Operator(_)
+        | RobloxIntrinsic::InsertRecord(_)
         | RobloxIntrinsic::Pcall { .. }
         | RobloxIntrinsic::Identity
         | RobloxIntrinsic::Array(_) => IntrinsicMarshallingPlan::Fixed,
@@ -235,6 +236,12 @@ impl<'module> ModuleEmitter<'module, '_> {
         let Some(entry) = self.source.intrinsics.find(key) else {
             return Ok(None);
         };
+        let intrinsic = match entry.lowering {
+            IntrinsicLowering::Operands(intrinsic) => intrinsic,
+            IntrinsicLowering::NativeReturns => {
+                return Err(self.refuse(location, LuauRefusal::NativeReturnsRequiresLiteral));
+            }
+        };
         let instantiated_type = collapse_links(value_type);
         let Type::Fn {
             arguments: use_arguments,
@@ -248,14 +255,15 @@ impl<'module> ModuleEmitter<'module, '_> {
             return Ok(None);
         };
         let declared_plan =
-            intrinsic_marshalling_plan(entry.intrinsic, &declared_arguments, &declared_return);
-        let use_plan = intrinsic_marshalling_plan(entry.intrinsic, use_arguments, use_return);
+            intrinsic_marshalling_plan(intrinsic, &declared_arguments, &declared_return);
+        let use_plan = intrinsic_marshalling_plan(intrinsic, use_arguments, use_return);
         if declared_plan == use_plan {
             return Ok(None);
         }
         let parameter_form = synthetic_parameter_form(use_arguments.len());
         let body = self.lower_intrinsic_body_for_types(
-            entry,
+            intrinsic,
+            entry.directive,
             use_arguments,
             use_return.clone(),
             &parameter_form,
@@ -314,13 +322,20 @@ impl<'module> ModuleEmitter<'module, '_> {
         parameter_form: &FunctionParameterForm,
         location: SrcSpan,
     ) -> Result<String, CompileModuleError> {
+        let intrinsic = match entry.lowering {
+            IntrinsicLowering::Operands(intrinsic) => intrinsic,
+            IntrinsicLowering::NativeReturns => {
+                return Err(self.refuse(location, LuauRefusal::NativeReturnsRequiresLiteral));
+            }
+        };
         let argument_types = function
             .arguments
             .iter()
             .map(|argument| argument.type_.clone())
             .collect::<Vec<_>>();
         self.lower_intrinsic_body_for_types(
-            entry,
+            intrinsic,
+            entry.directive,
             &argument_types,
             function.return_type.clone(),
             parameter_form,
@@ -330,7 +345,8 @@ impl<'module> ModuleEmitter<'module, '_> {
 
     fn lower_intrinsic_body_for_types(
         &mut self,
-        entry: IndexedIntrinsic<'module>,
+        intrinsic: RobloxIntrinsic<'module>,
+        directive: &'module str,
         argument_types: &[Arc<Type>],
         return_type: Arc<Type>,
         parameter_form: &FunctionParameterForm,
@@ -355,36 +371,35 @@ impl<'module> ModuleEmitter<'module, '_> {
                 })
                 .collect::<Vec<_>>(),
         };
-        let yield_slot = yield_position(entry.intrinsic);
+        let yield_slot = yield_position(intrinsic);
         let Some(effective) = strip_yield_slice(&parameters, yield_slot) else {
             return Err(self.refuse_arity(ArityMismatch {
                 location,
-                directive: entry.directive,
+                directive,
                 expected: "at least 1",
                 actual: 0,
             }));
         };
-        let body = match statement_form(entry.intrinsic) {
+        let body = match statement_form(intrinsic) {
             IntrinsicStatementForm::NilMutation => {
                 let site = CallSite {
-                    directive: entry.directive,
+                    directive,
                     position: EmitPosition::Statement,
                     location,
                     return_type,
                 };
-                let statement =
-                    self.render_intrinsic_without_yield(entry.intrinsic, effective, &site)?;
+                let statement = self.render_intrinsic_without_yield(intrinsic, effective, &site)?;
                 format!("{statement}\nreturn nil")
             }
             IntrinsicStatementForm::ExpressionOnly | IntrinsicStatementForm::Statement => {
                 let site = CallSite {
-                    directive: entry.directive,
+                    directive,
                     position: EmitPosition::Expression,
                     location,
                     return_type,
                 };
                 let expression =
-                    self.render_intrinsic_without_yield(entry.intrinsic, effective, &site)?;
+                    self.render_intrinsic_without_yield(intrinsic, effective, &site)?;
                 format!("return {expression}")
             }
         };

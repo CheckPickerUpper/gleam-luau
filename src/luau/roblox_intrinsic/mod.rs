@@ -1,7 +1,9 @@
 mod emit_events;
 mod emit_member;
+mod insert_record;
 mod lower;
 mod marshal;
+mod native_returns;
 pub(super) mod runtime;
 pub(crate) mod spec;
 mod specialize;
@@ -14,6 +16,7 @@ use gleam_core::{
     type_::ValueConstructorVariant,
 };
 
+pub(super) use native_returns::emits_intrinsic_member;
 use spec::IndexedIntrinsic;
 pub(super) use spec::{IntrinsicDeclaration, IntrinsicParseOutcome, parse_roblox_intrinsic};
 pub(crate) use spec::{
@@ -51,6 +54,7 @@ impl<'module> RobloxIntrinsicIndex<'module> {
                     specifier: specifier.as_str(),
                     target: target.as_str(),
                     arity: function.arguments.len(),
+                    return_type: function.return_type.as_ref(),
                 }) {
                     IntrinsicParseOutcome::Intrinsic(indexed) => {
                         entries.insert(

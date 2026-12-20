@@ -1,7 +1,8 @@
 use super::{
     lower::{
-        ArityMismatch, AssignmentTarget, CallSite, EmitPosition, ReceiverCall, ThreeArguments,
-        render_assignment, render_member_suffix, render_receiver, render_receiver_call_statement,
+        ArityMismatch, AssignmentSlot, AssignmentTarget, CallSite, EmitPosition, ReceiverCall,
+        ThreeArguments, render_assignment, render_member_suffix, render_receiver,
+        render_receiver_call_statement,
     },
     marshal::{LoweredArgument, option_from_luau_helper},
     runtime::{ArrayOperation, RobloxRuntimeHelper},
@@ -20,7 +21,6 @@ use crate::{
     variant_layout::VariantFieldKey,
 };
 
-/// Reads the Roblox class name a `ClassToken` holds.
 fn render_class_name(class_token: &str) -> String {
     render_variant_field_access(
         class_token,
@@ -76,6 +76,7 @@ impl<'module> ModuleEmitter<'module, '_> {
                 render_member_suffix(enum_name),
                 render_member_suffix(item_name),
             )),
+            ZeroArityIntrinsic::EmptyTable => Ok("({})".to_owned()),
         }
     }
 
@@ -121,7 +122,7 @@ impl<'module> ModuleEmitter<'module, '_> {
                 Ok(render_assignment(
                     AssignmentTarget {
                         receiver: &receiver_expression,
-                        member_suffix: &suffix,
+                        slot: AssignmentSlot::MemberSuffix(&suffix),
                         value: &converted_value,
                     },
                     site.position,
@@ -135,7 +136,7 @@ impl<'module> ModuleEmitter<'module, '_> {
                 Ok(render_assignment(
                     AssignmentTarget {
                         receiver: &receiver_expression,
-                        member_suffix: &suffix,
+                        slot: AssignmentSlot::MemberSuffix(&suffix),
                         value: &unwrapped,
                     },
                     site.position,
@@ -321,12 +322,30 @@ impl<'module> ModuleEmitter<'module, '_> {
             OperatorIntrinsic::Subtract => self.render_infix_operator("-", arguments, site),
             OperatorIntrinsic::Multiply => self.render_infix_operator("*", arguments, site),
             OperatorIntrinsic::Divide => self.render_infix_operator("/", arguments, site),
-            OperatorIntrinsic::Negate => {
-                let operand = self.expect_one_argument(arguments, site)?;
-                let operand_expression = self.materialize_gleam_argument(&operand.value);
-                Ok(format!("(-({operand_expression}))"))
+            OperatorIntrinsic::Index => {
+                let (table, key) = self.expect_two_arguments(arguments, site)?;
+                let table_expression = self.materialize_gleam_argument(&table.value);
+                let key_expression = self.materialize_gleam_argument(&key.value);
+                Ok(format!(
+                    "({}[{key_expression}])",
+                    render_receiver(&table_expression)
+                ))
             }
+            OperatorIntrinsic::Negate => self.render_prefix_operator("-", arguments, site),
+            OperatorIntrinsic::Truthy => self.render_prefix_operator("not not ", arguments, site),
+            OperatorIntrinsic::Invert => self.render_prefix_operator("not ", arguments, site),
         }
+    }
+
+    fn render_prefix_operator(
+        &mut self,
+        prefix: &str,
+        arguments: &[LoweredArgument],
+        site: &CallSite<'module>,
+    ) -> Result<String, CompileModuleError> {
+        let operand = self.expect_one_argument(arguments, site)?;
+        let operand_expression = self.materialize_gleam_argument(&operand.value);
+        Ok(format!("({prefix}({operand_expression}))"))
     }
 
     fn render_infix_operator(
@@ -417,8 +436,6 @@ impl<'module> ModuleEmitter<'module, '_> {
         }
     }
 
-    /// Calls an array helper with the Gleam values as they are: a `List` argument stays a Gleam
-    /// list, which the helper copies itself, storing `Nil` as the array nil marker.
     pub(super) fn render_array_operation(
         &mut self,
         operation: ArrayOperation,

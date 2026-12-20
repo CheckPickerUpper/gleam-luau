@@ -1,4 +1,10 @@
-use super::runtime::ArrayOperation;
+use gleam_core::type_::Type;
+
+use super::{
+    insert_record::{RecordFieldNames, SPEC_INSERT_RECORD_PREFIX, parse_record_insertion},
+    native_returns::parse_native_returns,
+    runtime::ArrayOperation,
+};
 use crate::{LuauRefusal, luau::syntax::is_luau_identifier};
 
 pub(crate) const SPEC_ENUM_PREFIX: &str = "roblox:enum:";
@@ -22,18 +28,26 @@ pub(crate) const SPEC_GET_OPTION: &str = "roblox:get_option";
 pub(crate) const SPEC_GET_ARRAY: &str = "roblox:get_array";
 pub(crate) const SPEC_SET: &str = "roblox:set";
 pub(crate) const SPEC_SET_OPTION: &str = "roblox:set_option";
+pub(super) const SPEC_OPERATOR: &str = "roblox:op";
 
 #[derive(Clone, Copy)]
 pub(in crate::luau) struct IntrinsicDeclaration<'module> {
     pub(in crate::luau) specifier: &'module str,
     pub(in crate::luau) target: &'module str,
     pub(in crate::luau) arity: usize,
+    pub(in crate::luau) return_type: &'module Type,
 }
 
 #[derive(Clone, Copy)]
 pub(in crate::luau) struct IndexedIntrinsic<'module> {
     pub(super) directive: &'module str,
-    pub(super) intrinsic: RobloxIntrinsic<'module>,
+    pub(super) lowering: IntrinsicLowering<'module>,
+}
+
+#[derive(Clone, Copy)]
+pub(super) enum IntrinsicLowering<'module> {
+    Operands(RobloxIntrinsic<'module>),
+    NativeReturns,
 }
 
 pub(in crate::luau) enum IntrinsicParseOutcome<'module> {
@@ -46,8 +60,6 @@ pub(in crate::luau) enum IntrinsicParseOutcome<'module> {
 pub(super) enum MethodReturn {
     Direct,
     Optional,
-    /// A Luau array, converted by the declared Gleam type: an `Array` is frozen in place and a
-    /// `List` is copied.
     Array,
     Tuple,
 }
@@ -74,38 +86,21 @@ impl ConnectionMethod {
     pub(super) const ONCE: Self = Self { name: "Once" };
 }
 
-/// The Luau `task` library functions a `roblox:task_spawn` intrinsic runs a callback with, named
-/// as both the intrinsic's target and the `task` member.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, strum::EnumString, strum::IntoStaticStr)]
 #[strum(serialize_all = "lowercase")]
 pub(super) enum TaskSpawnFunction {
-    /// `task.spawn`, which runs the callback now.
     Spawn,
-    /// `task.defer`, which runs the callback at the end of the current resumption cycle.
     Defer,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(super) enum PropertyIntrinsic<'module> {
-    Get {
-        name: &'module str,
-    },
-    GetOption {
-        name: &'module str,
-    },
-    /// Reads a property holding a Luau array, converted by the declared Gleam type.
-    GetArray {
-        name: &'module str,
-    },
-    Set {
-        name: &'module str,
-    },
-    SetOption {
-        name: &'module str,
-    },
-    CallbackSet {
-        name: &'module str,
-    },
+    Get { name: &'module str },
+    GetOption { name: &'module str },
+    GetArray { name: &'module str },
+    Set { name: &'module str },
+    SetOption { name: &'module str },
+    CallbackSet { name: &'module str },
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -123,6 +118,7 @@ pub(super) enum ZeroArityIntrinsic<'module> {
         enum_name: &'module str,
         item_name: &'module str,
     },
+    EmptyTable,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -150,7 +146,10 @@ pub(super) enum OperatorIntrinsic {
     Subtract,
     Multiply,
     Divide,
+    Index,
     Negate,
+    Truthy,
+    Invert,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -203,11 +202,11 @@ pub(super) enum RobloxIntrinsic<'module> {
     Narrowing(NarrowingIntrinsic),
     Cell(CellIntrinsic),
     Operator(OperatorIntrinsic),
+    InsertRecord(RecordFieldNames<'module>),
     Pcall {
         yield_mode: YieldMode,
     },
     Identity,
-    /// An operation on a Gleam `Array`, which passes Gleam values to a runtime helper unconverted.
     Array(ArrayOperation),
 }
 
@@ -267,6 +266,7 @@ pub(super) fn yield_position(intrinsic: RobloxIntrinsic<'_>) -> YieldPosition {
         )
         | RobloxIntrinsic::Cell(_)
         | RobloxIntrinsic::Operator(_)
+        | RobloxIntrinsic::InsertRecord(_)
         | RobloxIntrinsic::Pcall {
             yield_mode: YieldMode::Synchronous,
         }
@@ -282,7 +282,8 @@ pub(super) fn statement_form(intrinsic: RobloxIntrinsic<'_>) -> IntrinsicStateme
             PropertyIntrinsic::Set { .. }
             | PropertyIntrinsic::SetOption { .. }
             | PropertyIntrinsic::CallbackSet { .. },
-        ) => IntrinsicStatementForm::NilMutation,
+        )
+        | RobloxIntrinsic::InsertRecord(_) => IntrinsicStatementForm::NilMutation,
         RobloxIntrinsic::Method { .. }
         | RobloxIntrinsic::ZeroArity(
             ZeroArityIntrinsic::InstanceNew { .. } | ZeroArityIntrinsic::GetService { .. },
@@ -305,7 +306,9 @@ pub(super) fn statement_form(intrinsic: RobloxIntrinsic<'_>) -> IntrinsicStateme
             | PropertyIntrinsic::GetArray { .. },
         )
         | RobloxIntrinsic::ZeroArity(
-            ZeroArityIntrinsic::Global { .. } | ZeroArityIntrinsic::EnumItem { .. },
+            ZeroArityIntrinsic::Global { .. }
+            | ZeroArityIntrinsic::EnumItem { .. }
+            | ZeroArityIntrinsic::EmptyTable,
         )
         | RobloxIntrinsic::Cell(
             CellIntrinsic::New
@@ -322,7 +325,7 @@ pub(super) fn statement_form(intrinsic: RobloxIntrinsic<'_>) -> IntrinsicStateme
 }
 
 #[derive(Clone, Copy)]
-enum ArityRule {
+pub(super) enum ArityRule {
     Exact(usize),
     AtLeast(usize),
 }
@@ -541,35 +544,55 @@ const METHOD_INTRINSICS: &[MethodIntrinsicSpec] = &[
 
 struct OperatorIntrinsicSpec {
     target: &'static str,
-    operator: OperatorIntrinsic,
+    intrinsic: RobloxIntrinsic<'static>,
     arity: usize,
 }
 
 const OPERATOR_INTRINSICS: &[OperatorIntrinsicSpec] = &[
     OperatorIntrinsicSpec {
         target: "add",
-        operator: OperatorIntrinsic::Add,
+        intrinsic: RobloxIntrinsic::Operator(OperatorIntrinsic::Add),
         arity: 2,
     },
     OperatorIntrinsicSpec {
         target: "sub",
-        operator: OperatorIntrinsic::Subtract,
+        intrinsic: RobloxIntrinsic::Operator(OperatorIntrinsic::Subtract),
         arity: 2,
     },
     OperatorIntrinsicSpec {
         target: "mul",
-        operator: OperatorIntrinsic::Multiply,
+        intrinsic: RobloxIntrinsic::Operator(OperatorIntrinsic::Multiply),
         arity: 2,
     },
     OperatorIntrinsicSpec {
         target: "div",
-        operator: OperatorIntrinsic::Divide,
+        intrinsic: RobloxIntrinsic::Operator(OperatorIntrinsic::Divide),
+        arity: 2,
+    },
+    OperatorIntrinsicSpec {
+        target: "index",
+        intrinsic: RobloxIntrinsic::Operator(OperatorIntrinsic::Index),
         arity: 2,
     },
     OperatorIntrinsicSpec {
         target: "neg",
-        operator: OperatorIntrinsic::Negate,
+        intrinsic: RobloxIntrinsic::Operator(OperatorIntrinsic::Negate),
         arity: 1,
+    },
+    OperatorIntrinsicSpec {
+        target: "truthy",
+        intrinsic: RobloxIntrinsic::Operator(OperatorIntrinsic::Truthy),
+        arity: 1,
+    },
+    OperatorIntrinsicSpec {
+        target: "invert",
+        intrinsic: RobloxIntrinsic::Operator(OperatorIntrinsic::Invert),
+        arity: 1,
+    },
+    OperatorIntrinsicSpec {
+        target: "empty_table",
+        intrinsic: RobloxIntrinsic::ZeroArity(ZeroArityIntrinsic::EmptyTable),
+        arity: 0,
     },
 ];
 
@@ -577,6 +600,9 @@ const OPERATOR_INTRINSICS: &[OperatorIntrinsicSpec] = &[
 pub(in crate::luau) fn parse_roblox_intrinsic(
     declaration: IntrinsicDeclaration<'_>,
 ) -> IntrinsicParseOutcome<'_> {
+    if let Some(parsed) = parse_native_returns(declaration) {
+        return parsed;
+    }
     let parsed = parse_exact_table_intrinsic(declaration)
         .or_else(|| parse_method_table_intrinsic(declaration))
         .or_else(|| parse_named_intrinsic(declaration))
@@ -588,10 +614,22 @@ pub(in crate::luau) fn parse_roblox_intrinsic(
         Ok(value) => value,
         Err(reason) => return IntrinsicParseOutcome::Invalid(reason),
     };
-    match check_arity_rule(arity_rule, declaration.specifier, declaration.arity) {
+    index_intrinsic(
+        declaration,
+        IntrinsicLowering::Operands(intrinsic),
+        arity_rule,
+    )
+}
+
+pub(super) fn index_intrinsic<'module>(
+    declaration: IntrinsicDeclaration<'module>,
+    lowering: IntrinsicLowering<'module>,
+    arity: ArityRule,
+) -> IntrinsicParseOutcome<'module> {
+    match check_arity_rule(arity, declaration.specifier, declaration.arity) {
         Ok(()) => IntrinsicParseOutcome::Intrinsic(IndexedIntrinsic {
             directive: declaration.specifier,
-            intrinsic,
+            lowering,
         }),
         Err(reason) => IntrinsicParseOutcome::Invalid(reason),
     }
@@ -684,7 +722,7 @@ fn parse_named_intrinsic(
         "roblox:call" => parse_global_call_intrinsic(declaration, None, YieldMode::Synchronous),
         "roblox:yield_call" => parse_global_call_intrinsic(declaration, None, YieldMode::Yielding),
         "roblox:task_spawn" => parse_task_spawn_intrinsic(declaration),
-        "roblox:op" => parse_operator_intrinsic(declaration),
+        SPEC_OPERATOR => parse_operator_intrinsic(declaration),
         SPEC_EVENT_CONNECT => require_member_name(declaration)
             .map(|name| (RobloxIntrinsic::EventConnect { name }, ArityRule::Exact(2))),
         SPEC_EVENT_ONCE => require_member_name(declaration)
@@ -721,6 +759,12 @@ fn parse_named_intrinsic(
 fn parse_prefixed_intrinsic(
     declaration: IntrinsicDeclaration<'_>,
 ) -> Option<Result<(RobloxIntrinsic<'_>, ArityRule), LuauRefusal>> {
+    if let Some(field_names) = declaration
+        .specifier
+        .strip_prefix(SPEC_INSERT_RECORD_PREFIX)
+    {
+        return Some(parse_record_insertion(declaration, field_names));
+    }
     if let Some(enum_spec) = declaration.specifier.strip_prefix(SPEC_ENUM_PREFIX) {
         return Some(parse_enum_intrinsic(declaration, enum_spec));
     }
@@ -824,7 +868,6 @@ fn parse_task_spawn_intrinsic(
         Ok(function @ (TaskSpawnFunction::Spawn | TaskSpawnFunction::Defer)) => {
             Ok((RobloxIntrinsic::TaskSpawn { function }, ArityRule::Exact(1)))
         }
-        // strum's parse error carries nothing: the target is simply not a `task` spawn function.
         Err(_) => Err(invalid_target(declaration)),
     }
 }
@@ -838,10 +881,7 @@ fn parse_operator_intrinsic(
     else {
         return Err(invalid_target(declaration));
     };
-    Ok((
-        RobloxIntrinsic::Operator(spec.operator),
-        ArityRule::Exact(spec.arity),
-    ))
+    Ok((spec.intrinsic, ArityRule::Exact(spec.arity)))
 }
 
 fn require_luau_identifier(declaration: IntrinsicDeclaration<'_>) -> Result<&str, LuauRefusal> {

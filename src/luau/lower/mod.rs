@@ -388,6 +388,7 @@ impl<'module> ModuleEmitter<'module, '_> {
             specifier: module_specifier,
             target: export_name,
             arity: function.arguments.len(),
+            return_type: function.return_type.as_ref(),
         }) {
             IntrinsicParseOutcome::Intrinsic(entry) => {
                 let body =

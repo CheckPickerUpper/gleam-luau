@@ -1,4 +1,4 @@
-use std::sync::Arc;
+use std::{borrow::Cow, sync::Arc};
 
 use gleam_core::{
     ast::{CallArg, TypedExpr},
@@ -10,8 +10,8 @@ use super::{
     IntrinsicKey,
     marshal::{LoweredArgument, LoweredArgumentValue, ParsedArgument, parse_argument},
     spec::{
-        ConnectionMethod, IndexedIntrinsic, IntrinsicStatementForm, RobloxIntrinsic, YieldMode,
-        YieldPosition, statement_form, yield_position,
+        ConnectionMethod, IndexedIntrinsic, IntrinsicLowering, IntrinsicStatementForm,
+        RobloxIntrinsic, YieldMode, YieldPosition, statement_form, yield_position,
     },
 };
 use crate::{
@@ -132,8 +132,14 @@ pub(super) struct ArityMismatch<'a> {
 #[derive(Clone, Copy)]
 pub(super) struct AssignmentTarget<'a> {
     pub(super) receiver: &'a str,
-    pub(super) member_suffix: &'a str,
+    pub(super) slot: AssignmentSlot<'a>,
     pub(super) value: &'a str,
+}
+
+#[derive(Clone, Copy)]
+pub(super) enum AssignmentSlot<'a> {
+    MemberSuffix(&'a str),
+    Index(&'a str),
 }
 
 #[derive(Clone, Copy)]
@@ -175,6 +181,7 @@ fn intrinsic_call_registers(intrinsic: RobloxIntrinsic<'_>, argument_count: usiz
         | RobloxIntrinsic::Narrowing(_)
         | RobloxIntrinsic::Cell(_)
         | RobloxIntrinsic::Operator(_)
+        | RobloxIntrinsic::InsertRecord(_)
         | RobloxIntrinsic::Pcall { .. }
         | RobloxIntrinsic::Identity
         | RobloxIntrinsic::Array(_) => return argument_count.saturating_add(2),
@@ -350,33 +357,40 @@ pub(super) fn render_member_suffix(name: &str) -> String {
 
 #[must_use]
 fn render_assignment_statement(assignment: AssignmentTarget<'_>) -> String {
+    let suffix = match assignment.slot {
+        AssignmentSlot::MemberSuffix(suffix) => Cow::Borrowed(suffix),
+        AssignmentSlot::Index(key) => Cow::Owned(format!("[{key}]")),
+    };
     if is_luau_identifier(assignment.receiver) {
-        return format!(
-            "{}{} = {}",
-            assignment.receiver, assignment.member_suffix, assignment.value
-        );
+        return format!("{}{suffix} = {}", assignment.receiver, assignment.value);
     }
     let body = format!(
-        "local gleam_target = {}\ngleam_target{} = {}",
-        assignment.receiver, assignment.member_suffix, assignment.value
+        "local gleam_target = {}\ngleam_target{suffix} = {}",
+        assignment.receiver, assignment.value
     );
     format!("do\n{}\nend", indent_lines(&body))
 }
 
 #[must_use]
 fn render_assignment_expression(assignment: AssignmentTarget<'_>) -> String {
-    let body = format!(
-        "gleam_target{} = gleam_value\nreturn nil",
-        assignment.member_suffix
-    );
+    let (parameters, suffix, arguments) = match assignment.slot {
+        AssignmentSlot::MemberSuffix(suffix) => (
+            "gleam_target, gleam_value",
+            suffix,
+            format!("{}, {}", assignment.receiver, assignment.value),
+        ),
+        AssignmentSlot::Index(key) => (
+            "gleam_target, gleam_key, gleam_value",
+            "[gleam_key]",
+            format!("{}, {key}, {}", assignment.receiver, assignment.value),
+        ),
+    };
+    let body = format!("gleam_target{suffix} = gleam_value\nreturn nil");
     let function = render_function_literal(FunctionLiteral {
-        parameters: "gleam_target, gleam_value",
+        parameters,
         body: &body,
     });
-    format!(
-        "({function})({}, {})",
-        assignment.receiver, assignment.value
-    )
+    format!("({function})({arguments})")
 }
 
 #[must_use]
@@ -422,8 +436,17 @@ impl<'module> ModuleEmitter<'module, '_> {
             location,
             return_type,
         };
-        self.lower_intrinsic_call_in_position(entry.intrinsic, arguments, &site)
-            .map(Some)
+        match entry.lowering {
+            IntrinsicLowering::Operands(intrinsic) => self
+                .lower_intrinsic_call_in_position(intrinsic, arguments, &site)
+                .map(Some),
+            IntrinsicLowering::NativeReturns => {
+                if function.module_function_name().is_none() {
+                    return Err(self.refuse(location, LuauRefusal::NativeReturnsRequiresLiteral));
+                }
+                self.lower_native_returns_call(arguments, &site).map(Some)
+            }
+        }
     }
 
     pub(in crate::luau) fn try_lower_intrinsic_statement(
@@ -433,7 +456,11 @@ impl<'module> ModuleEmitter<'module, '_> {
         let Some(call) = self.lookup_intrinsic_call(expression) else {
             return Ok(None);
         };
-        match statement_form(call.entry.intrinsic) {
+        let intrinsic = match call.entry.lowering {
+            IntrinsicLowering::Operands(intrinsic) => intrinsic,
+            IntrinsicLowering::NativeReturns => return Ok(None),
+        };
+        match statement_form(intrinsic) {
             IntrinsicStatementForm::ExpressionOnly => return Ok(None),
             IntrinsicStatementForm::Statement | IntrinsicStatementForm::NilMutation => {}
         }
@@ -443,7 +470,7 @@ impl<'module> ModuleEmitter<'module, '_> {
             location: call.location,
             return_type: call.return_type,
         };
-        self.lower_intrinsic_call_in_position(call.entry.intrinsic, call.arguments, &site)
+        self.lower_intrinsic_call_in_position(intrinsic, call.arguments, &site)
             .map(Some)
     }
 
@@ -455,7 +482,11 @@ impl<'module> ModuleEmitter<'module, '_> {
         let Some(call) = self.lookup_intrinsic_call(expression) else {
             return Ok(None);
         };
-        match statement_form(call.entry.intrinsic) {
+        let intrinsic = match call.entry.lowering {
+            IntrinsicLowering::Operands(intrinsic) => intrinsic,
+            IntrinsicLowering::NativeReturns => return Ok(None),
+        };
+        match statement_form(intrinsic) {
             IntrinsicStatementForm::NilMutation => {}
             IntrinsicStatementForm::ExpressionOnly | IntrinsicStatementForm::Statement => {
                 return Ok(None);
@@ -467,8 +498,7 @@ impl<'module> ModuleEmitter<'module, '_> {
             location: call.location,
             return_type: call.return_type,
         };
-        let statement =
-            self.lower_intrinsic_call_in_position(call.entry.intrinsic, call.arguments, &site)?;
+        let statement = self.lower_intrinsic_call_in_position(intrinsic, call.arguments, &site)?;
         let rendered = render_value_destination(destination, "nil");
         Ok(Some(format!("{statement}\n{rendered}")))
     }
@@ -781,6 +811,9 @@ impl<'module> ModuleEmitter<'module, '_> {
             RobloxIntrinsic::Cell(cell) => self.render_cell_intrinsic(cell, arguments, site),
             RobloxIntrinsic::Operator(operator) => {
                 self.render_operator_intrinsic(operator, arguments, site)
+            }
+            RobloxIntrinsic::InsertRecord(fields) => {
+                self.render_record_insertion(fields, arguments, site)
             }
             RobloxIntrinsic::Pcall { yield_mode } => self.render_pcall(yield_mode, arguments, site),
             RobloxIntrinsic::Identity => self.render_identity(arguments, site),

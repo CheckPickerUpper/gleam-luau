@@ -14,6 +14,7 @@ mod variant_representation;
 
 pub(crate) use emit_project::{ProjectDeclarationRequirements, emit_project};
 pub(crate) use lower::emit_modules;
+pub use module_model::supports_direct_function_arity;
 pub use module_require::{
     ChildLookupFailure, ChildLookupMethod, FolderFileStem, InstanceProperty, InstanceRoot,
     LuauRequireStyle, ModuleFileExtension, ModuleFilePlacement, ModuleName, RelativeRequire,

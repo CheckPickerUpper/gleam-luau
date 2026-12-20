@@ -83,7 +83,12 @@ When a Gleam module calls an intrinsic directly, the compiler inlines the Luau o
 | `roblox:cell_update_with` | `update_with` | 3 `(cell, reducer, event)` | `gleam_roblox_cell_update(cell, reducer, event)` |
 | `roblox:cell_transition` | `transition` | 2 `(cell, step)` | `gleam_roblox_cell_transition(cell, step)` |
 | `roblox:cell_transition_with` | `transition_with` | 3 `(cell, reducer, event)` | `gleam_roblox_cell_transition(cell, reducer, event)` |
-| `roblox:op` | `add`, `sub`, `mul`, `div`, or `neg` | 2 `(left, right)` or 1 `(operand)` | `((left) + (right))`, `((left) - (right))`, `((left) * (right))`, `((left) / (right))`, or `(-(operand))` |
+| `roblox:op` | `add`, `sub`, `mul`, or `div` | 2 `(left, right)` | `((left) + (right))`, `((left) - (right))`, `((left) * (right))`, or `((left) / (right))` |
+| `roblox:op` | `index` | 2 `(table, key)` | `(table[key])` |
+| `roblox:op` | `neg`, `truthy`, or `invert` | 1 `(operand)` | `(-(operand))`, `(not not (operand))`, or `(not (operand))` |
+| `roblox:op` | `empty_table` | 0 `()` | A fresh Luau table `({})` |
+| `roblox:op` | `native_returns` | 1 `(literal_callback)` | A Luau function with a native multi-value `return` |
+| `roblox:insert_record:<Field>:...` | `insert` | 2 plus one per field `(table, key, field_values...)` | `table[key] = { field = value, … }` |
 | `roblox:pcall` | `pcall` | 1 `(body)` | `gleam_roblox_pcall(body)` |
 | `roblox:yield_pcall` | `pcall` | 2 `(yield, body)` | `gleam_roblox_pcall_yield(body)` (leading `yield` erased) |
 | `roblox:identity` | `identity` | 1 `(value)` | `value` |
@@ -91,6 +96,18 @@ When a Gleam module calls an intrinsic directly, the compiler inlines the Luau o
 | `roblox:array_read` | `read` | 2 `(array, position)` | `gleam_roblox_array_read(array, position)` |
 | `roblox:array_write` | `write` | 3 `(draft, position, value)` | `gleam_roblox_array_write(draft, position, value)` |
 | `roblox:array_insert` | `insert` | 3 `(draft, position, value)` | `gleam_roblox_array_insert(draft, position, value)` |
+
+`index` evaluates the table and key once each, in that order, and uses Luau's usual lookup rules, including `__index` handlers. `truthy` evaluates its operand once and returns `false` for `false` and `nil`. It returns `true` for all other values, including `0` and `""`. `invert` evaluates its operand once and returns the opposite Boolean.
+
+`empty_table` creates a fresh, plain Luau table each time the function runs. Use it for a binding that returns an opaque table type and takes no arguments.
+
+`@external(javascript, "roblox:insert_record:first:second", "insert")` inserts a plain Luau table with fields `first` and `second` at the given key. Put the unique Luau field names in the specifier, separated by colons. The external must return `Nil` and declare one parameter per field after the table and key. The table, key and field expressions evaluate once in that order. The operation returns one `nil` when used as an expression.
+
+### Native callback returns
+
+Use `@external(javascript, "roblox:op", "native_returns")` to build a callback for a Luau caller that expects several return values. Call the external directly with a literal `fn` whose final statement is a tuple literal with at least two elements. Statements before the tuple run in the callback as usual. The compiler uses the callback's fixed parameter list and emits a Luau return list directly. A tuple like `#(value, Nil, False)` returns three values, including the `nil` in the second slot.
+
+The compiler evaluates each tuple element once in source order. A direct, zero-argument call to a `roblox:call:<Namespace>` external in the last slot can contribute all its native results. Every other slot contributes one result. Normal Gleam calls and tuple expressions retain their usual single-value representation. Passing a named callback, taking the intrinsic as a value, or ending the callback with a computed tuple produces a compile error.
 
 ### Value conversions and inline helpers
 

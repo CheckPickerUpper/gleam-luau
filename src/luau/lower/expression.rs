@@ -8,6 +8,8 @@ use gleam_core::{
 };
 use src_span::SrcSpan;
 
+mod native_returns;
+
 use super::{
     ModuleEmitter,
     diagnostics::{EchoExpression, RUNTIME_FAILURE_PANIC, RUNTIME_FAILURE_TODO},
@@ -143,7 +145,6 @@ pub(in crate::luau) fn lower_integer_literal(
             });
         }
     };
-    // JavaScript Gleam preserves the sign of zero literals.
     if value == 0 && spelling.starts_with('-') {
         return Ok("-0.0".to_owned());
     }
@@ -382,19 +383,28 @@ impl<'module> ModuleEmitter<'module, '_> {
                         body: &lowered_body,
                     }))
                 }
-                FunctionParameterForm::Direct { header, .. } => {
-                    let lowered_body =
-                        emitter.lower_function_scope(arguments.len(), |emitter| {
-                            emitter.bind_direct_parameters(arguments);
-                            emitter.lower_statements(body, location, ValueDestination::Return)
-                        })?;
-                    Ok(render_function_literal(FunctionLiteral {
-                        parameters: &header,
-                        body: &lowered_body,
-                    }))
-                }
+                FunctionParameterForm::Direct { header, .. } => emitter
+                    .lower_direct_function_literal(arguments, &header, |emitter| {
+                        emitter.lower_statements(body, location, ValueDestination::Return)
+                    }),
             }
         })
+    }
+
+    fn lower_direct_function_literal(
+        &mut self,
+        arguments: &'module [TypedArg],
+        header: &str,
+        lower_body: impl FnOnce(&mut Self) -> Result<String, CompileModuleError>,
+    ) -> Result<String, CompileModuleError> {
+        let body = self.lower_function_scope(arguments.len(), |emitter| {
+            emitter.bind_direct_parameters(arguments);
+            lower_body(emitter)
+        })?;
+        Ok(render_function_literal(FunctionLiteral {
+            parameters: header,
+            body: &body,
+        }))
     }
 
     fn lower_block_or_pipeline_expression(
@@ -805,7 +815,6 @@ fn render_call_arguments_for_form(form: CallArgumentForm, arguments: &[String]) 
     }
 }
 
-/// The table position of the unlabelled field Gleam numbers `index` from zero.
 const fn positional_field_position(index: u64) -> u64 {
     index.saturating_add(1)
 }
