@@ -31,7 +31,7 @@ mod function;
 mod term;
 
 use function::translate_function;
-pub(super) use term::{Scalar, Term, binary, expression};
+pub(super) use term::{Scalar, Term, binary, expression, unary};
 
 pub(super) fn name(token: &TokenReference) -> String {
     token.token().to_string()
@@ -335,6 +335,15 @@ fn infer_return(block: &Block, scope: &Scope) -> Translation<Scalar> {
     Ok(expression(returned(block)?, &locals)?.kind)
 }
 
+pub(super) fn direct_function(export: &str, body: &FunctionBody) -> Option<String> {
+    let signature = signature(export, body).ok()?;
+    let source = translate_function(export, body, signature, &mut BTreeSet::new()).ok()?;
+    if source.loop_declarations.is_empty() {
+        return Some(source.declaration);
+    }
+    None
+}
+
 fn gleam_name(id: &str) -> bool {
     valid_name(id) && gleam_core::parse::lexer::string_to_keyword(id).is_none()
 }
@@ -344,6 +353,18 @@ pub(super) fn valid_name(id: &str) -> bool {
         && id
             .bytes()
             .all(|b| b.is_ascii_lowercase() || b == b'_' || b.is_ascii_digit())
+}
+
+pub(super) fn typed_exports(block: &Block) -> Translation<BTreeMap<String, &FunctionBody>> {
+    exports(
+        block,
+        block.stmts().filter(|stmt| {
+            !matches!(
+                stmt,
+                Stmt::TypeDeclaration(_) | Stmt::ExportedTypeDeclaration(_)
+            )
+        }),
+    )
 }
 
 fn exports<'a>(

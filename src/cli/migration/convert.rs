@@ -1,5 +1,5 @@
 use super::{
-    Failure, dynamic, file_error, sources,
+    Failure, dynamic, file_error, sources, structured,
     translate::{self, Finding},
 };
 use full_moon::{
@@ -215,6 +215,19 @@ fn convert(file: &str, source: &str) -> Outcome {
     let module = file
         .strip_suffix(".luau")
         .filter(|path| path.split('/').all(translate::valid_name));
+    if let Some(module) = module {
+        let leaf = module.rsplit('/').next().unwrap_or(module);
+        if let Some(structured::Program { gleam, adapter }) = structured::module(tree.nodes(), leaf)
+        {
+            let name = format!("{module}_impl");
+            return checked(&name, gleam, |output| Outcome::Adapted {
+                module: name.clone(),
+                output,
+                adapter,
+                runtime_exports: BTreeSet::new(),
+            });
+        }
+    }
     let mut missing = MissingValues::default();
     missing.visit_ast(&tree);
     if !missing.unresolved.is_empty() {

@@ -2,6 +2,8 @@ mod benchmark;
 mod compare;
 mod convert;
 mod dynamic;
+mod sequences;
+mod structured;
 mod translate;
 
 use std::{
