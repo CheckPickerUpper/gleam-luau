@@ -1,5 +1,8 @@
 mod benchmark;
 mod compare;
+mod convert;
+mod dynamic;
+mod translate;
 
 use std::{
     collections::BTreeMap,
@@ -8,6 +11,7 @@ use std::{
 };
 
 pub(super) use compare::Comparison;
+pub(super) use convert::Conversion;
 
 #[derive(Debug, thiserror::Error)]
 pub(crate) enum Failure {
@@ -31,6 +35,8 @@ pub(crate) enum Failure {
         original: String,
         candidate: String,
     },
+    #[error("{0} blocked module(s). See report.json. No runnable project was generated.")]
+    Blocked(usize),
 }
 
 fn file_error(path: &Path, cause: std::io::Error) -> Failure {

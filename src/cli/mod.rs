@@ -40,6 +40,8 @@ struct Cli {
 /// Top-level subcommands supported by `gleam-luau`.
 #[derive(Debug, Subcommand)]
 enum Command {
+    /// Convert a Luau source tree to a new Gleam project.
+    Convert(migration::Conversion),
     /// Compare a scenario against two Luau trees in isolated VMs.
     Compare(migration::Comparison),
     /// Compile a Gleam project into a directory of `.luau` files.
@@ -185,6 +187,7 @@ pub(crate) enum CliError {
 pub(crate) fn run(now: &dyn Fn() -> Instant) -> Result<(), CliError> {
     let cli = Cli::parse();
     match cli.command {
+        Command::Convert(request) => request.run()?,
         Command::Compare(request) => request.run()?,
         Command::Build(arguments) => run_build(&arguments)?,
         Command::Test(arguments) => run_tests(&RunTestsRequest {
